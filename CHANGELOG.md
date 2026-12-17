@@ -25,7 +25,6 @@
 ## v1.1.0 (2026-12-16)
 
 - 新增线程安全的 `jsonschema` 元校验缓存加速（`skip_redundant_tool_validation`），消除每轮重建 `ToolSet` 时重复校验数百个工具 Schema 带来的数秒延迟，插件卸载时自动还原。
-- 优化插件打包与 GitHub Actions 自动发布流程。
 
 ---
 
