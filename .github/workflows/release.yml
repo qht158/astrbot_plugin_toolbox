@@ -1,0 +1,38 @@
+name: Release Plugin Zip
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build AstrBot plugin zip
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PKG="astrbot_plugin_toolbox"
+          ZIP_NAME="${PKG}-${TAG}.zip"
+          mkdir -p "dist/${PKG}"
+          cp main.py core.py metadata.yaml _conf_schema.json README.md LICENSE "dist/${PKG}/"
+          (cd dist && zip -r "../${ZIP_NAME}" "${PKG}")
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          ZIP_NAME="astrbot_plugin_toolbox-${TAG}.zip"
+          gh release delete "${TAG}" --yes || true
+          gh release create "${TAG}" "${ZIP_NAME}" \
+            --title "AutoToolbox ${TAG}" \
+            --notes "AstrBot 按需工具箱（AutoToolbox）${TAG}：直接下载 ${ZIP_NAME} 在 AstrBot 后台「上传压缩包安装」即可。"

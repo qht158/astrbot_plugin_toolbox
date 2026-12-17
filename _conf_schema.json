@@ -1,0 +1,73 @@
+{
+  "enabled": {
+    "description": "是否启用按需工具箱",
+    "hint": "关闭后所有工具恢复常驻挂载，不再进行瘦身",
+    "type": "bool",
+    "default": true
+  },
+  "scope_mode": {
+    "description": "生效会话范围",
+    "hint": "all=全部会话，private_only=仅私聊，whitelist=仅白名单 UMO",
+    "type": "string",
+    "default": "all",
+    "options": [
+      "all",
+      "private_only",
+      "whitelist"
+    ]
+  },
+  "whitelist_umos": {
+    "description": "白名单 UMO 列表",
+    "hint": "仅 scope_mode=whitelist 时生效，逗号或换行分隔，例如：user:123456,group:789012",
+    "type": "text",
+    "default": ""
+  },
+  "min_tools_to_activate": {
+    "description": "触发收纳的最少工具数",
+    "hint": "当前请求工具总数不超过此值时不收纳，避免影响轻量会话场景",
+    "type": "int",
+    "default": 30
+  },
+  "always_visible_patterns": {
+    "description": "常驻桌面工具匹配规则",
+    "hint": "支持通配符 *，逗号或换行分隔；匹配的工具始终保留在常驻列表，不收入抽屉",
+    "type": "text",
+    "default": "send_message_to_user, astr_kb_search, web_search*, fetch_url*, reminder*, schedule*"
+  },
+  "always_hidden_patterns": {
+    "description": "强制收入抽屉的工具匹配规则",
+    "hint": "支持通配符 *，逗号或换行分隔；优先级高于常驻规则、低于临时 /tools pin",
+    "type": "text",
+    "default": ""
+  },
+  "default_pin_ttl_minutes": {
+    "description": "/tools pin 默认置顶时长",
+    "hint": "分钟数，0 表示不自动过期；置顶工具临时加入常驻列表",
+    "type": "int",
+    "default": 60
+  },
+  "max_search_results": {
+    "description": "toolbox_search 单次最多返回匹配工具数",
+    "hint": "限制模型单次检索返回的工具数量，防止检索结果过大反增 Token",
+    "type": "int",
+    "default": 10
+  },
+  "skip_redundant_tool_validation": {
+    "description": "是否启用工具 Schema 元校验缓存加速",
+    "hint": "开启后缓存已通过 JSON Schema 元校验的工具参数定义，避免每轮重建 ToolSet 时重复校验数百个工具（可省数秒）；插件卸载时自动还原",
+    "type": "bool",
+    "default": true
+  },
+  "inject_prompt_hint": {
+    "description": "是否在系统提示词中注入按需工具箱索引说明",
+    "hint": "注入固定无时间戳的说明，不影响前缀缓存复用；关闭则完全依赖模型自行发现抽屉工具",
+    "type": "bool",
+    "default": true
+  },
+  "log_details": {
+    "description": "是否输出详细瘦身统计日志",
+    "hint": "开启后在控制台输出每次工具收纳/抽屉调用的简明统计，便于调试与观测",
+    "type": "bool",
+    "default": true
+  }
+}
