@@ -1,0 +1,1842 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>按需工具箱与加速面板</title>
+  <script src="/api/plugin/page/bridge-sdk.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    :root {
+      --bg: #0f1117;
+      --bg-elev: #171a23;
+      --bg-card: #1c202b;
+      --bg-hover: #242938;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #eef1f7;
+      --text-muted: #9aa3b5;
+      --accent: #6c8cff;
+      --accent-soft: rgba(108, 140, 255, 0.16);
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.15);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.15);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.15);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.16);
+      --radius: 12px;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    html[data-theme="light"] {
+      --bg: #f5f7fb;
+      --bg-elev: #ffffff;
+      --bg-card: #ffffff;
+      --bg-hover: #f0f3fa;
+      --border: rgba(15, 23, 42, 0.09);
+      --border-strong: rgba(15, 23, 42, 0.18);
+      --text: #141923;
+      --text-muted: #5c667a;
+      --accent: #3b66f5;
+      --accent-soft: rgba(59, 102, 245, 0.1);
+      --ok: #059669;
+      --ok-soft: rgba(5, 150, 105, 0.12);
+      --warn: #d97706;
+      --warn-soft: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.1);
+      --purple: #7c3aed;
+      --purple-soft: rgba(124, 58, 237, 0.1);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .shell {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 16px 20px 44px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .title-group h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .badge.ok { background: var(--ok-soft); color: var(--ok); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .badge.danger { background: var(--danger-soft); color: var(--danger); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.muted { background: var(--bg-hover); color: var(--text-muted); }
+
+    .subtitle {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 8px;
+      padding: 7px 14px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    button:hover:not(:disabled) { background: var(--bg-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover:not(:disabled) { opacity: 0.9; background: var(--accent); }
+    button.sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--text-muted); }
+    .kpi-value { font-size: 22px; font-weight: 700; margin: 4px 0 2px; }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+      overflow-x: auto;
+    }
+    .tab {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 10px 14px;
+      border-radius: 8px 8px 0 0;
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+    }
+    .tab:hover { color: var(--text); background: var(--bg-hover); }
+    .tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: transparent;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .search-box {
+      flex: 1 1 260px;
+      max-width: 420px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+    }
+    .search-box:focus { border-color: var(--accent); }
+
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+    }
+    .pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .source-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .source-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(305px, 1fr));
+      gap: 10px;
+      align-items: start;
+    }
+    .source-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      transition: border-color 0.15s;
+    }
+    .source-card:hover {
+      border-color: var(--border-strong);
+    }
+    .source-card.open {
+      grid-column: 1 / -1;
+      border-color: var(--accent);
+    }
+    .source-head {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      padding: 11px 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .source-head:hover { background: var(--bg-hover); }
+    .source-card.open .source-head {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+    }
+    .source-info {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .source-body {
+      min-width: 0;
+      flex: 1;
+    }
+    .chevron {
+      width: 14px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 11px;
+      margin-top: 3px;
+      flex-shrink: 0;
+      transition: transform 0.15s;
+    }
+    .source-card.open .chevron { transform: rotate(90deg); }
+    .source-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .source-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      flex: 1;
+    }
+    .source-name-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .source-counts {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .source-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 3px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .source-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .source-card.open .source-controls {
+      flex-shrink: 0;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .source-card.open .segmented {
+      width: auto;
+      display: inline-flex;
+    }
+    .segmented button {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 4px 8px;
+      font-size: 11.5px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .segmented button.active-vis { background: var(--ok-soft); color: var(--ok); }
+    .segmented button.active-auto { background: var(--accent-soft); color: var(--accent); }
+    .segmented button.active-hid { background: var(--warn-soft); color: var(--warn); }
+
+    .tool-list {
+      display: none;
+      border-top: 1px solid var(--border);
+      background: var(--bg-elev);
+      padding: 10px 12px;
+    }
+    .source-card.open .tool-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 8px;
+    }
+    .tool-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-card);
+      min-width: 0;
+    }
+    .tool-main { min-width: 0; flex: 1; }
+    .tool-name {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .tool-desc {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tool-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    details.no-tools-group {
+      background: var(--bg-elev);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+    }
+    details.no-tools-group summary {
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+    details.no-tools-group summary::-webkit-details-marker { display: none; }
+    details.no-tools-group[open] summary {
+      margin-bottom: 10px;
+      color: var(--text);
+    }
+
+    /* Window monitor adapter classification & multi-column cards */
+    .win-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .adapter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .adapter-pills .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .pill-cnt {
+      font-size: 11px;
+      opacity: 0.78;
+      font-family: var(--mono);
+    }
+    .win-groups {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    details.win-group {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+    }
+    details.win-group summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      user-select: none;
+    }
+    details.win-group summary::-webkit-details-marker { display: none; }
+    details.win-group[open] summary {
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .win-group-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .win-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(305px, 1fr));
+      gap: 10px;
+      align-items: start;
+    }
+    .win-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .win-card:hover { border-color: var(--border-strong); }
+    .win-card.warn-border { border-color: var(--warn); }
+    .win-card.danger-border { border-color: var(--danger); }
+    .win-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .win-card-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .win-card-target {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .win-card-umo {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 2px;
+    }
+    .win-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .win-metric {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 7px;
+      min-width: 0;
+    }
+    .win-metric-k {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      line-height: 1.2;
+    }
+    .win-metric-v {
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .win-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .win-card-foot-note {
+      font-size: 11px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .win-more-bar {
+      margin-top: 8px;
+      text-align: center;
+    }
+
+    /* Toggle switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 40px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: var(--border-strong);
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.15s;
+    }
+    .switch input:checked + .slider { background: var(--ok); }
+    .switch input:checked + .slider::before { transform: translateX(18px); }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card h3 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text); }
+    .field .hint { font-size: 11px; color: var(--text-muted); }
+    .field input[type="text"],
+    .field input[type="number"],
+    .field select,
+    .field textarea {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+    }
+    .field textarea {
+      min-height: 76px;
+      font-family: var(--mono);
+      font-size: 12px;
+      resize: vertical;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-elev);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .mono { font-family: var(--mono); font-size: 12px; }
+    .table-wrap { overflow-x: auto; }
+
+    .banner {
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      display: none;
+    }
+    .banner.show { display: block; }
+    .banner.error { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger); }
+    .banner.info { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 99;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    details.advanced {
+      margin-top: 14px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    details.advanced summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .empty {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 28px 12px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div id="banner" class="banner"></div>
+
+    <div class="header">
+      <div class="title-group">
+        <h1>
+          <span>按需工具箱与加速面板</span>
+          <span id="versionBadge" class="badge">v2.0.0</span>
+          <span id="dirtyBadge" class="badge warn" style="display:none;">有未保存改动</span>
+        </h1>
+        <div class="subtitle" id="scanSubtitle">正在连接 AstrBot 后端并扫描本地插件与 MCP…</div>
+      </div>
+      <div class="actions">
+        <button id="btnRescan" type="button">重新扫描插件</button>
+        <button id="btnResetSel" type="button" style="display:none;">撤销未保存</button>
+        <button id="btnSaveSel" class="primary" type="button">保存工具选择</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">工具瘦身估算（常驻 / 抽屉）</div>
+        <div class="kpi-value" id="kpiTools">- / -</div>
+        <div class="kpi-sub" id="kpiTokens">预计单轮节省 - Tokens</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">本机已检测来源</div>
+        <div class="kpi-value" id="kpiSources">-</div>
+        <div class="kpi-sub" id="kpiSourceDetail">插件 - · MCP -</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Schema 元校验缓存加速</div>
+        <div class="kpi-value" id="kpiCache">-</div>
+        <div class="kpi-sub" id="kpiCacheDetail">已跳过重复校验 - 次</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">自动无感开新窗</div>
+        <div class="kpi-value" id="kpiWindow">-</div>
+        <div class="kpi-sub" id="kpiWindowDetail">监控活跃窗口 - 个</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="sources" type="button">插件与工具选择</button>
+      <button class="tab" data-tab="window" type="button">自动无感开新窗</button>
+      <button class="tab" data-tab="settings" type="button">全局设置与观测</button>
+    </div>
+
+    <!-- Tab 1: Sources & Tools -->
+    <section id="tab-sources" class="panel active">
+      <div class="toolbar">
+        <input id="searchInput" class="search-box" type="text" placeholder="搜索插件名、MCP 服务名、工具名或功能说明…" />
+        <div class="pills" id="filterPills">
+          <button class="pill active" data-filter="all" type="button">全部</button>
+          <button class="pill" data-filter="with_tools" type="button">仅看含工具</button>
+          <button class="pill" data-filter="plugin" type="button">本地插件</button>
+          <button class="pill" data-filter="mcp" type="button">MCP 服务</button>
+          <button class="pill" data-filter="has_visible" type="button">含常驻工具</button>
+        </div>
+      </div>
+
+      <div id="sourceList" class="source-list">
+        <div class="empty">正在加载本机插件与工具清单…</div>
+      </div>
+
+      <details class="advanced">
+        <summary>高级通配符微调（与上方点选实时联动）</summary>
+        <div class="form-grid" style="margin-top:12px;">
+          <div class="field">
+            <label for="advVisPatterns">单工具常驻规则（always_visible_patterns）</label>
+            <textarea id="advVisPatterns" placeholder="例如：web_search*, fetch_url*"></textarea>
+            <div class="hint">逗号或换行分隔，支持通配符 *；优先级高于插件/MCP 整组规则。</div>
+          </div>
+          <div class="field">
+            <label for="advHidPatterns">单工具隐藏规则（always_hidden_patterns）</label>
+            <textarea id="advHidPatterns" placeholder="例如：heavy_tool_*"></textarea>
+            <div class="hint">逗号或换行分隔，支持通配符 *；优先级高于常驻规则、低于会话临时置顶。</div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Tab 2: Auto New Window -->
+    <section id="tab-window" class="panel">
+      <div class="card">
+        <h3>
+          <span>自动无感开新窗策略</span>
+          <button id="btnSaveWindow" class="primary sm" type="button">保存开新窗配置</button>
+        </h3>
+        <div class="form-grid">
+          <div class="check-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">启用自动无感开新窗</div>
+              <div class="hint">会话历史过胖或过久时自动开新窗并携带最近干净对话</div>
+            </div>
+            <label class="switch"><input id="winEnabled" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="check-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">启用硬上限强制切窗</div>
+              <div class="hint">超过软上限 × 倍数时无视空闲时长立即切窗</div>
+            </div>
+            <label class="switch"><input id="winHardLimit" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="check-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">切窗时提示用户</div>
+              <div class="hint">默认静默无感切换；开启后会发一条简短提示</div>
+            </div>
+            <label class="switch"><input id="winNotify" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="field">
+            <label for="winScope">生效会话范围</label>
+            <select id="winScope">
+              <option value="inherit">继承工具箱生效范围（推荐）</option>
+              <option value="all">全部会话</option>
+              <option value="private_only">仅私聊</option>
+              <option value="whitelist">仅独立白名单 UMO</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="winMaxEvents">软阈值：最大事件数</label>
+            <input id="winMaxEvents" type="number" min="0" step="50" />
+          </div>
+          <div class="field">
+            <label for="winMaxSizeMb">软阈值：最大体积 (MB)</label>
+            <input id="winMaxSizeMb" type="number" min="0" step="0.5" />
+          </div>
+          <div class="field">
+            <label for="winMaxAgeDays">软阈值：最大存活天数</label>
+            <input id="winMaxAgeDays" type="number" min="0" step="1" />
+          </div>
+          <div class="field">
+            <label for="winIdleMin">软阈值：最小空闲分钟数</label>
+            <input id="winIdleMin" type="number" min="0" step="5" />
+          </div>
+          <div class="field">
+            <label for="winHardMult">硬上限倍数</label>
+            <input id="winHardMult" type="number" min="1.1" step="0.1" />
+          </div>
+          <div class="field">
+            <label for="winCarryTurns">携带最近对话轮数</label>
+            <input id="winCarryTurns" type="number" min="0" max="20" step="1" />
+          </div>
+          <div class="field">
+            <label for="winMaxChars">单条携带最大字数</label>
+            <input id="winMaxChars" type="number" min="100" step="100" />
+          </div>
+          <div class="field" id="winWhitelistWrap">
+            <label for="winWhitelist">独立白名单 UMO</label>
+            <input id="winWhitelist" type="text" placeholder="逗号分隔，仅范围选白名单时生效" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>
+          <span>活跃会话窗口监测 <span id="winCountBadge" class="badge muted" style="margin-left:4px;">0</span></span>
+          <button id="btnRefreshWin" class="sm" type="button">刷新窗口数据</button>
+        </h3>
+        <div class="win-toolbar">
+          <input id="winSearchInput" class="search-box" type="text" placeholder="搜索会话 ID、适配器名或窗口 ID…" />
+          <div class="pills" id="winStatusPills">
+            <button class="pill active" data-wstatus="all" type="button">全部状态</button>
+            <button class="pill" data-wstatus="attention" type="button">仅看需关注</button>
+            <button class="pill" data-wstatus="healthy" type="button">健康</button>
+          </div>
+        </div>
+        <div class="adapter-pills" id="winAdapterPills"></div>
+        <div id="windowGridContainer" class="win-groups">
+          <div class="empty">暂无活跃会话窗口数据</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Settings & Telemetry -->
+    <section id="tab-settings" class="panel">
+      <div class="card">
+        <h3>
+          <span>按需工具箱全局参数</span>
+          <button id="btnSaveSettings" class="primary sm" type="button">保存全局设置</button>
+        </h3>
+        <div class="form-grid">
+          <div class="check-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">启用按需工具箱</div>
+              <div class="hint">关闭后所有工具恢复全量常驻</div>
+            </div>
+            <label class="switch"><input id="tbEnabled" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="check-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Schema 元校验缓存加速</div>
+              <div class="hint">避免每轮重复校验数百个工具定义，显著提速</div>
+            </div>
+            <label class="switch"><input id="tbValCache" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="check-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">注入抽屉索引系统提示</div>
+              <div class="hint">确定性无时间戳文案，保持前缀缓存命中</div>
+            </div>
+            <label class="switch"><input id="tbPromptHint" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="check-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">输出详细瘦身统计日志</div>
+              <div class="hint">在后台日志打印每次瘦身节省的 Token 估算</div>
+            </div>
+            <label class="switch"><input id="tbLogDetails" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="field">
+            <label for="tbScope">生效会话范围</label>
+            <select id="tbScope">
+              <option value="all">全部会话</option>
+              <option value="private_only">仅私聊</option>
+              <option value="whitelist">仅白名单 UMO</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tbMinTools">触发收纳的最少工具数</label>
+            <input id="tbMinTools" type="number" min="0" step="1" />
+          </div>
+          <div class="field">
+            <label for="tbPinTtl">/tools pin 默认置顶分钟</label>
+            <input id="tbPinTtl" type="number" min="0" step="5" />
+          </div>
+          <div class="field">
+            <label for="tbMaxSearch">toolbox_search 单次返回上限</label>
+            <input id="tbMaxSearch" type="number" min="1" max="30" step="1" />
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
+            <label for="tbWhitelist">工具箱白名单 UMO（仅范围选 whitelist 时生效）</label>
+            <input id="tbWhitelist" type="text" placeholder="逗号分隔，例如 aiocqhttp:FriendMessage:100001" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3><span>最近会话瘦身实测记录</span></h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>会话 UMO</th>
+                <th>时间</th>
+                <th>工具瘦身</th>
+                <th>Schema 体积</th>
+                <th>省 Token</th>
+                <th>抽屉调用</th>
+                <th>快捷操作</th>
+              </tr>
+            </thead>
+            <tbody id="statsTableBody">
+              <tr><td colspan="7" class="empty">尚无运行时瘦身记录（发起一轮对话后自动出现）</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (function () {
+      let bridge = null;
+      let serverData = null;
+      let activeFilter = "all";
+      let searchQuery = "";
+      let noToolsGroupOpen = false;
+      const openCards = new Set();
+
+      // 开新窗监测筛选状态
+      let activeWinAdapter = "all";
+      let activeWinStatus = "all";
+      let winSearchQuery = "";
+      const collapsedAdapters = new Set();
+      const expandedAdapterLimits = new Set();
+
+      // 可编辑的选择草稿状态
+      let draft = {
+        visSources: new Set(),
+        hidSources: new Set(),
+        visPatterns: [],
+        hidPatterns: [],
+        dirty: false,
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function showToast(msg) {
+        const el = $("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => el.classList.remove("show"), 2600);
+      }
+
+      function showBanner(msg, type) {
+        const el = $("banner");
+        if (!msg) {
+          el.className = "banner";
+          el.textContent = "";
+          return;
+        }
+        el.className = "banner show " + (type || "info");
+        el.textContent = msg;
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function parsePatterns(raw) {
+        if (Array.isArray(raw)) raw = raw.join(",");
+        const parts = String(raw || "").split(/[,、，;；\n\r]+/);
+        const out = [];
+        const seen = new Set();
+        for (const p of parts) {
+          const t = p.trim();
+          if (t && !seen.has(t)) {
+            seen.add(t);
+            out.push(t);
+          }
+        }
+        return out;
+      }
+
+      function globMatch(name, pattern) {
+        const esc = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+        return new RegExp("^" + esc + "$").test(name);
+      }
+
+      function matchAny(name, patterns) {
+        return patterns.some((p) => globMatch(name, p));
+      }
+
+      function explainToolDraft(tool, source) {
+        if (matchAny(tool.name, draft.hidPatterns)) return { visible: false, reason: "tool_hidden" };
+        if (matchAny(tool.name, draft.visPatterns)) return { visible: true, reason: "tool_visible" };
+        if (draft.hidSources.has(source.source_id) || draft.hidSources.has(source.name)) {
+          return { visible: false, reason: "source_hidden" };
+        }
+        if (draft.visSources.has(source.source_id) || draft.visSources.has(source.name)) {
+          return { visible: true, reason: "source_visible" };
+        }
+        return { visible: false, reason: "default" };
+      }
+
+      function reasonLabel(reason) {
+        const map = {
+          tool_hidden: "单工具隐藏",
+          tool_visible: "单工具常驻",
+          source_hidden: "整组抽屉",
+          source_visible: "整组常驻",
+          default: "默认抽屉",
+          pin: "会话置顶",
+          disabled: "工具箱已关",
+        };
+        return map[reason] || reason;
+      }
+
+      function setDirty(flag) {
+        draft.dirty = !!flag;
+        $("dirtyBadge").style.display = draft.dirty ? "inline-flex" : "none";
+        $("btnResetSel").style.display = draft.dirty ? "inline-block" : "none";
+      }
+
+      function loadDraftFromServer(data) {
+        const cfg = data.toolbox_config || {};
+        draft.visSources = new Set(cfg.always_visible_sources || []);
+        draft.hidSources = new Set(cfg.always_hidden_sources || []);
+        draft.visPatterns = parsePatterns(cfg.always_visible_patterns || []);
+        draft.hidPatterns = parsePatterns(cfg.always_hidden_patterns || []);
+        $("advVisPatterns").value = draft.visPatterns.join(", ");
+        $("advHidPatterns").value = draft.hidPatterns.join(", ");
+        setDirty(false);
+      }
+
+      function getActiveSources() {
+        return ((serverData && serverData.sources) || []).filter((s) => s.activated !== false);
+      }
+
+      function computeLiveStats() {
+        const sources = getActiveSources();
+        let total = 0, vis = 0, hid = 0, totalBytes = 0, visBytes = 0;
+        for (const s of sources) {
+          for (const t of s.tools || []) {
+            total += 1;
+            totalBytes += t.bytes_size || 0;
+            const res = explainToolDraft(t, s);
+            if (res.visible) {
+              vis += 1;
+              visBytes += t.bytes_size || 0;
+            } else {
+              hid += 1;
+            }
+          }
+        }
+        const savedBytes = Math.max(totalBytes - visBytes, 0);
+        const pct = totalBytes > 0 ? Math.round((savedBytes / totalBytes) * 100) : 0;
+        return { total, vis, hid, totalBytes, visBytes, savedBytes, savedTokens: Math.floor(savedBytes / 3), pct };
+      }
+
+      function renderKPIs() {
+        if (!serverData) return;
+        const sum = serverData.summary || {};
+        const live = computeLiveStats();
+        const activeSources = getActiveSources();
+        const withToolsCount = activeSources.filter((s) => s.tools && s.tools.length > 0).length;
+        $("versionBadge").textContent = "v" + (serverData.version || "2.0.0");
+        $("scanSubtitle").textContent =
+          "上次扫描：" + (serverData.last_scan_time || "-") + " · 仅显示已启用插件与 MCP，点击卡片展开可勾选单个工具";
+
+        $("kpiTools").textContent = `${live.vis} / ${live.hid}`;
+        $("kpiTokens").textContent = `单轮预计省 ~${live.savedTokens.toLocaleString()} Tokens（瘦身 ${live.pct}%）`;
+
+        $("kpiSources").textContent = `${activeSources.length} 个`;
+        $("kpiSourceDetail").textContent = `含工具 ${withToolsCount} · 插件 ${sum.plugin_count || 0} · MCP ${sum.mcp_count || 0}`;
+
+        const vc = sum.validation_cache || {};
+        $("kpiCache").textContent = vc.enabled ? "已开启" : "已关闭";
+        $("kpiCacheDetail").textContent = `缓存 ${vc.entries || 0} 条 · 已跳过 ${vc.hits || 0} 次校验`;
+
+        $("kpiWindow").textContent = sum.window_enabled ? "运行中" : "已关闭";
+        $("kpiWindowDetail").textContent = `监控 ${sum.tracked_windows || 0} 个活跃窗口 · 已切窗 ${sum.total_rollovers || 0} 次`;
+      }
+
+      function buildSourceCardHtml(s, q) {
+        const isOpen = openCards.has(s.source_id) || Boolean(q && (s.tools || []).some((t) => `${t.name} ${t.description}`.toLowerCase().includes(q)));
+        let visCnt = 0, hidCnt = 0;
+        const toolRows = (s.tools || []).map((t) => {
+          const st = explainToolDraft(t, s);
+          if (st.visible) visCnt += 1;
+          else hidCnt += 1;
+          const kb = ((t.bytes_size || 0) / 1024).toFixed(1);
+          const reasonCls = st.visible ? "ok" : "muted";
+          return `
+            <div class="tool-row">
+              <div class="tool-main">
+                <div class="tool-name">
+                  <span>${escapeHtml(t.name)}</span>
+                  <span class="badge ${reasonCls}">${escapeHtml(reasonLabel(st.reason))}</span>
+                  <span class="badge muted">${kb} KB</span>
+                </div>
+                <div class="tool-desc" title="${escapeHtml(t.description)}">${escapeHtml(t.description || "无说明")}</div>
+              </div>
+              <div class="tool-right">
+                <span style="font-size:11.5px;color:var(--text-muted);">${st.visible ? "常驻" : "抽屉"}</span>
+                <label class="switch">
+                  <input type="checkbox" class="tool-toggle" data-source="${escapeHtml(s.source_id)}" data-tool="${escapeHtml(t.name)}" ${st.visible ? "checked" : ""} />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        const policy = draft.hidSources.has(s.source_id)
+          ? "hidden"
+          : draft.visSources.has(s.source_id)
+            ? "visible"
+            : "auto";
+        const typeMap = {
+          plugin: ["插件", "accent"],
+          mcp: ["MCP", "purple"],
+          builtin: ["内置", "muted"],
+          unknown: ["其他", "muted"],
+        };
+        const [typeText, typeCls] = typeMap[s.origin_type] || ["其他", "muted"];
+        const totalKb = ((s.total_bytes || 0) / 1024).toFixed(1);
+        const countSummary = s.tool_count
+          ? `常驻 ${visCnt} · 抽屉 ${hidCnt} · ${totalKb} KB`
+          : (s.description ? s.description : "暂无静态工具（动态挂载触发后自动出现）");
+
+        return `
+          <div class="source-card ${isOpen ? "open" : ""}" data-source="${escapeHtml(s.source_id)}">
+            <div class="source-head">
+              <div class="source-info">
+                <div class="chevron">▶</div>
+                <div class="source-body">
+                  <div class="source-title-row">
+                    <div class="source-title" title="${escapeHtml(s.display_name)} (${escapeHtml(s.source_id)})">
+                      <span class="badge ${typeCls}">${typeText}</span>
+                      <span class="source-name-text">${escapeHtml(s.display_name)}</span>
+                    </div>
+                    <div class="source-counts">
+                      ${visCnt > 0 ? `<span class="badge ok">常驻 ${visCnt}</span>` : ""}
+                      <span class="badge muted">${s.tool_count || 0} 工具</span>
+                    </div>
+                  </div>
+                  <div class="source-meta" title="${escapeHtml(countSummary)} · ${escapeHtml(s.source_id)}">${escapeHtml(countSummary)}</div>
+                </div>
+              </div>
+              <div class="source-controls" onclick="event.stopPropagation()">
+                <div class="segmented" role="group">
+                  <button type="button" class="src-policy ${policy === "visible" ? "active-vis" : ""}" data-source="${escapeHtml(s.source_id)}" data-policy="visible">整组常驻</button>
+                  <button type="button" class="src-policy ${policy === "auto" ? "active-auto" : ""}" data-source="${escapeHtml(s.source_id)}" data-policy="auto">默认</button>
+                  <button type="button" class="src-policy ${policy === "hidden" ? "active-hid" : ""}" data-source="${escapeHtml(s.source_id)}" data-policy="hidden">整组抽屉</button>
+                </div>
+              </div>
+            </div>
+            <div class="tool-list">
+              ${toolRows || `<div class="empty" style="padding:12px;grid-column:1 / -1;">该已启用来源暂未注册静态工具；若它在对话期动态挂载工具，触发后会自动显示在此处。</div>`}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderSources() {
+        const container = $("sourceList");
+        const sources = getActiveSources();
+        const q = searchQuery.trim().toLowerCase();
+
+        const filtered = sources.filter((s) => {
+          if (activeFilter === "with_tools" && !(s.tools && s.tools.length)) return false;
+          if (activeFilter === "plugin" && s.origin_type !== "plugin") return false;
+          if (activeFilter === "mcp" && s.origin_type !== "mcp") return false;
+          if (activeFilter === "has_visible") {
+            const hasVis = (s.tools || []).some((t) => explainToolDraft(t, s).visible);
+            if (!hasVis) return false;
+          }
+          if (!q) return true;
+          const headText = `${s.display_name} ${s.name} ${s.source_id} ${s.description}`.toLowerCase();
+          if (headText.includes(q)) return true;
+          return (s.tools || []).some(
+            (t) => `${t.name} ${t.description} ${t.category_label}`.toLowerCase().includes(q)
+          );
+        });
+
+        if (!filtered.length) {
+          container.innerHTML = `<div class="empty">没有匹配当前筛选条件的已启用插件或工具。</div>`;
+          return;
+        }
+
+        const withTools = filtered.filter((s) => s.tools && s.tools.length > 0);
+        const withoutTools = filtered.filter((s) => !(s.tools && s.tools.length > 0));
+
+        let html = "";
+        if (withTools.length) {
+          html += `<div class="source-grid">${withTools.map((s) => buildSourceCardHtml(s, q)).join("")}</div>`;
+        }
+
+        if (withoutTools.length) {
+          const shouldOpen = noToolsGroupOpen || Boolean(q) || !withTools.length;
+          html += `
+            <details class="no-tools-group" id="noToolsGroup" ${shouldOpen ? "open" : ""}>
+              <summary>
+                <span>暂无静态工具的已启用插件（共 ${withoutTools.length} 个，点击展开可预设整组规则）</span>
+                <span class="badge muted">${shouldOpen ? "点击收起" : "点击展开"}</span>
+              </summary>
+              <div class="source-grid">${withoutTools.map((s) => buildSourceCardHtml(s, q)).join("")}</div>
+            </details>
+          `;
+        }
+
+        container.innerHTML = html;
+
+        const noToolsEl = $("noToolsGroup");
+        if (noToolsEl) {
+          noToolsEl.addEventListener("toggle", () => {
+            noToolsGroupOpen = noToolsEl.open;
+            const tag = noToolsEl.querySelector("summary .badge");
+            if (tag) tag.textContent = noToolsEl.open ? "点击收起" : "点击展开";
+          });
+        }
+
+        // 绑定展开折叠
+        container.querySelectorAll(".source-head").forEach((head) => {
+          head.addEventListener("click", () => {
+            const card = head.closest(".source-card");
+            const sid = card.dataset.source;
+            if (card.classList.contains("open")) {
+              card.classList.remove("open");
+              openCards.delete(sid);
+            } else {
+              card.classList.add("open");
+              openCards.add(sid);
+            }
+          });
+        });
+
+        // 绑定整组切换
+        container.querySelectorAll(".src-policy").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const sid = btn.dataset.source;
+            const pol = btn.dataset.policy;
+            draft.visSources.delete(sid);
+            draft.hidSources.delete(sid);
+            if (pol === "visible") draft.visSources.add(sid);
+            if (pol === "hidden") draft.hidSources.add(sid);
+            setDirty(true);
+            renderKPIs();
+            renderSources();
+          });
+        });
+
+        // 绑定单个工具开关
+        container.querySelectorAll(".tool-toggle").forEach((chk) => {
+          chk.addEventListener("change", () => {
+            const sid = chk.dataset.source;
+            const tname = chk.dataset.tool;
+            const wantVisible = chk.checked;
+            const source = ((serverData && serverData.sources) || []).find((x) => x.source_id === sid);
+            if (!source) return;
+
+            if (wantVisible) {
+              draft.hidPatterns = draft.hidPatterns.filter((p) => p !== tname);
+              const cur = explainToolDraft({ name: tname }, source);
+              if (!cur.visible) {
+                if (matchAny(tname, draft.hidPatterns)) {
+                  showToast(`提示：通配符隐藏规则仍覆盖了 ${tname}，请在下方高级规则中调整`);
+                } else if (!draft.visPatterns.includes(tname)) {
+                  draft.visPatterns.push(tname);
+                }
+              }
+            } else {
+              draft.visPatterns = draft.visPatterns.filter((p) => p !== tname);
+              const cur = explainToolDraft({ name: tname }, source);
+              if (cur.visible && !draft.hidPatterns.includes(tname)) {
+                draft.hidPatterns.push(tname);
+              }
+            }
+            $("advVisPatterns").value = draft.visPatterns.join(", ");
+            $("advHidPatterns").value = draft.hidPatterns.join(", ");
+            setDirty(true);
+            renderKPIs();
+            renderSources();
+          });
+        });
+      }
+
+      function getWindowAdapter(r) {
+        if (r && r.adapter && String(r.adapter).trim()) return String(r.adapter).trim();
+        const plat = String((r && r.platform_id) || "").trim();
+        if (plat && plat.toLowerCase() !== "unknown") return plat;
+        const umo = String((r && r.umo) || "").trim();
+        if (umo.includes(":")) {
+          const head = umo.split(":")[0].trim();
+          if (head) return head;
+        }
+        return umo || "unknown";
+      }
+
+      function formatIdleText(mins) {
+        const m = Number(mins || 0);
+        if (m < 60) return `${Math.round(m)}分`;
+        if (m < 1440) return `${(m / 60).toFixed(1)}时`;
+        return `${(m / 1440).toFixed(1)}天`;
+      }
+
+      function buildWindowCardHtml(r) {
+        const adapter = getWindowAdapter(r);
+        const isWaiting = String(r.status_reason || "").startsWith("waiting_idle:");
+        let stBadge = `<span class="badge ok">健康</span>`;
+        let cardCls = "";
+        if (r.should_rollover) {
+          stBadge = `<span class="badge danger">待切窗 · ${escapeHtml(r.status_reason)}</span>`;
+          cardCls = "danger-border";
+        } else if (isWaiting) {
+          stBadge = `<span class="badge warn">等空闲</span>`;
+          cardCls = "warn-border";
+        }
+
+        const chatTag = r.chat_type === "private"
+          ? `<span class="badge accent">私聊</span>`
+          : r.chat_type === "group"
+            ? `<span class="badge purple">群聊</span>`
+            : "";
+
+        const targetLabel = r.target_id || r.umo || "-";
+        const footNote = r.last_rollover && r.last_rollover.time
+          ? `上次切窗：${r.last_rollover.time}`
+          : `窗口 #${r.short_cid || "-"}`;
+
+        return `
+          <div class="win-card ${cardCls}">
+            <div class="win-card-top">
+              <div class="win-card-badges">
+                <span class="badge muted">${escapeHtml(adapter)}</span>
+                ${chatTag}
+              </div>
+              ${stBadge}
+            </div>
+            <div>
+              <div class="win-card-target" title="${escapeHtml(r.umo || "-")}">${escapeHtml(targetLabel)}</div>
+              <div class="win-card-umo" title="${escapeHtml(r.umo || "-")}">${escapeHtml(r.umo || "-")}</div>
+            </div>
+            <div class="win-metrics">
+              <div class="win-metric">
+                <div class="win-metric-k">事件数</div>
+                <div class="win-metric-v">${r.event_count}</div>
+              </div>
+              <div class="win-metric">
+                <div class="win-metric-k">体积</div>
+                <div class="win-metric-v">${r.size_mb} MB</div>
+              </div>
+              <div class="win-metric">
+                <div class="win-metric-k">存活 / 空闲</div>
+                <div class="win-metric-v">${r.age_days}天 / ${formatIdleText(r.idle_minutes)}</div>
+              </div>
+            </div>
+            <div class="win-card-foot">
+              <span class="win-card-foot-note mono" title="${escapeHtml(footNote)}">${escapeHtml(footNote)}</span>
+              <button type="button" class="sm btn-rollover" data-umo="${escapeHtml(r.umo)}">立即切窗</button>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderWindowList() {
+        const pillsWrap = $("winAdapterPills");
+        const gridWrap = $("windowGridContainer");
+        const allRows = (serverData && serverData.windows) || [];
+
+        $("winCountBadge").textContent = `${allRows.length} 个会话`;
+
+        // 统计每个适配器的会话数
+        const adapterCounts = new Map();
+        for (const r of allRows) {
+          const adp = getWindowAdapter(r);
+          adapterCounts.set(adp, (adapterCounts.get(adp) || 0) + 1);
+        }
+        const sortedAdapters = Array.from(adapterCounts.entries()).sort((a, b) => {
+          if (b[1] !== a[1]) return b[1] - a[1];
+          return a[0].localeCompare(b[0]);
+        });
+
+        if (activeWinAdapter !== "all" && !adapterCounts.has(activeWinAdapter)) {
+          activeWinAdapter = "all";
+        }
+
+        // 渲染分适配器胶囊栏
+        const pillsHtml = [
+          `<button class="pill ${activeWinAdapter === "all" ? "active" : ""}" data-adapter="all" type="button">全部适配器 <span class="pill-cnt">${allRows.length}</span></button>`,
+          ...sortedAdapters.map(([adp, cnt]) =>
+            `<button class="pill ${activeWinAdapter === adp ? "active" : ""}" data-adapter="${escapeHtml(adp)}" type="button">${escapeHtml(adp)} <span class="pill-cnt">${cnt}</span></button>`
+          ),
+        ].join("");
+        pillsWrap.innerHTML = pillsHtml;
+        pillsWrap.querySelectorAll(".pill").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeWinAdapter = btn.dataset.adapter;
+            renderWindowList();
+          });
+        });
+
+        if (!allRows.length) {
+          gridWrap.innerHTML = `<div class="empty">暂无活跃会话窗口记录</div>`;
+          return;
+        }
+
+        const q = winSearchQuery.trim().toLowerCase();
+        const filtered = allRows.filter((r) => {
+          const adp = getWindowAdapter(r);
+          if (activeWinAdapter !== "all" && adp !== activeWinAdapter) return false;
+          const isAttention = Boolean(r.should_rollover) || String(r.status_reason || "").startsWith("waiting_idle:");
+          if (activeWinStatus === "attention" && !isAttention) return false;
+          if (activeWinStatus === "healthy" && isAttention) return false;
+          if (!q) return true;
+          return `${adp} ${r.umo || ""} ${r.target_id || ""} ${r.short_cid || ""}`.toLowerCase().includes(q);
+        });
+
+        if (!filtered.length) {
+          gridWrap.innerHTML = `<div class="empty">当前筛选条件下没有匹配的活跃会话窗口。</div>`;
+          return;
+        }
+
+        // 单适配器视图直接铺满多列卡片网格；全部适配器视图按适配器分组折叠 + 每组多列网格
+        if (activeWinAdapter !== "all" || sortedAdapters.length <= 1) {
+          gridWrap.innerHTML = `<div class="win-grid">${filtered.map(buildWindowCardHtml).join("")}</div>`;
+        } else {
+          const grouped = new Map();
+          for (const r of filtered) {
+            const adp = getWindowAdapter(r);
+            if (!grouped.has(adp)) grouped.set(adp, []);
+            grouped.get(adp).push(r);
+          }
+          const DEFAULT_GROUP_LIMIT = 6;
+          const groupsHtml = Array.from(grouped.entries()).map(([adp, list]) => {
+            const attentionCnt = list.filter(
+              (r) => r.should_rollover || String(r.status_reason || "").startsWith("waiting_idle:")
+            ).length;
+            const isOpen = !collapsedAdapters.has(adp);
+            const showAll = expandedAdapterLimits.has(adp) || Boolean(q) || list.length <= DEFAULT_GROUP_LIMIT;
+            const visibleRows = showAll ? list : list.slice(0, DEFAULT_GROUP_LIMIT);
+            const hiddenCnt = list.length - visibleRows.length;
+            return `
+              <details class="win-group" data-adapter-group="${escapeHtml(adp)}" ${isOpen ? "open" : ""}>
+                <summary>
+                  <span class="win-group-title">
+                    <span class="badge accent">适配器</span>
+                    <span>${escapeHtml(adp)}</span>
+                    <span class="badge muted">${list.length} 个会话</span>
+                    ${attentionCnt > 0 ? `<span class="badge warn">${attentionCnt} 个需关注</span>` : ""}
+                  </span>
+                  <span class="badge muted win-group-toggle">${isOpen ? "收起" : "展开"}</span>
+                </summary>
+                <div class="win-grid">${visibleRows.map(buildWindowCardHtml).join("")}</div>
+                ${hiddenCnt > 0 ? `<div class="win-more-bar"><button type="button" class="sm btn-expand-adapter" data-adapter="${escapeHtml(adp)}">展开该适配器其余 ${hiddenCnt} 个窗口</button></div>` : ""}
+              </details>
+            `;
+          }).join("");
+          gridWrap.innerHTML = groupsHtml;
+
+          gridWrap.querySelectorAll("details.win-group").forEach((det) => {
+            det.addEventListener("toggle", () => {
+              const adp = det.dataset.adapterGroup;
+              if (det.open) collapsedAdapters.delete(adp);
+              else collapsedAdapters.add(adp);
+              const tag = det.querySelector(".win-group-toggle");
+              if (tag) tag.textContent = det.open ? "收起" : "展开";
+            });
+          });
+
+          gridWrap.querySelectorAll(".btn-expand-adapter").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              expandedAdapterLimits.add(btn.dataset.adapter);
+              renderWindowList();
+            });
+          });
+        }
+
+        gridWrap.querySelectorAll(".btn-rollover").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const umo = btn.dataset.umo;
+            btn.disabled = true;
+            try {
+              const res = await bridge.apiPost("window_rollover", { umo });
+              if (res && res.overview) {
+                serverData = res.overview;
+                renderAll(false);
+              }
+              showToast(`已切窗：携带最近 ${res.carried_messages ?? 0} 条对话`);
+            } catch (err) {
+              showToast("切窗失败：" + (err.message || err));
+            } finally {
+              btn.disabled = false;
+            }
+          });
+        });
+      }
+
+      function renderWindowTab() {
+        if (!serverData) return;
+        const w = serverData.window_config || {};
+        $("winEnabled").checked = Boolean(w.enabled);
+        $("winHardLimit").checked = Boolean(w.enable_hard_limit);
+        $("winNotify").checked = Boolean(w.notify_user);
+        $("winScope").value = w.scope_mode || "inherit";
+        $("winMaxEvents").value = w.max_events ?? 600;
+        $("winMaxSizeMb").value = w.max_size_mb ?? 4.0;
+        $("winMaxAgeDays").value = w.max_age_days ?? 7.0;
+        $("winIdleMin").value = w.min_idle_minutes ?? 30.0;
+        $("winHardMult").value = w.hard_multiplier ?? 2.0;
+        $("winCarryTurns").value = w.carry_recent_turns ?? 4;
+        $("winMaxChars").value = w.max_chars_per_carried_msg ?? 1200;
+        $("winWhitelist").value = w.whitelist_umos || "";
+        renderWindowList();
+      }
+
+      function renderSettingsTab() {
+        if (!serverData) return;
+        const c = serverData.toolbox_config || {};
+        $("tbEnabled").checked = Boolean(c.enabled);
+        $("tbValCache").checked = Boolean(c.skip_redundant_tool_validation);
+        $("tbPromptHint").checked = Boolean(c.inject_prompt_hint);
+        $("tbLogDetails").checked = Boolean(c.log_details);
+        $("tbScope").value = c.scope_mode || "all";
+        $("tbMinTools").value = c.min_tools_to_activate ?? 30;
+        $("tbPinTtl").value = c.default_pin_ttl_minutes ?? 60;
+        $("tbMaxSearch").value = c.max_search_results ?? 10;
+        $("tbWhitelist").value = c.whitelist_umos || "";
+
+        const tbody = $("statsTableBody");
+        const rows = serverData.session_stats || [];
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="empty">尚无运行时瘦身记录（发起一轮对话后自动出现）</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = rows.map((s) => `
+          <tr>
+            <td class="mono">${escapeHtml(s.umo)}</td>
+            <td class="mono">${escapeHtml(s.time || "-")}</td>
+            <td>${s.original_count} → 常驻 ${s.visible_count} + 抽屉 ${s.hidden_count}</td>
+            <td>${((s.original_bytes || 0) / 1024).toFixed(1)} → ${((s.visible_bytes || 0) / 1024).toFixed(1)} KB</td>
+            <td><span class="badge ok">~${(s.saved_tokens_est || 0).toLocaleString()}</span></td>
+            <td>${s.drawer_calls || 0} 次</td>
+            <td>
+              <button type="button" class="sm btn-sess-clear" data-umo="${escapeHtml(s.umo)}">清置顶/恢复精简</button>
+            </td>
+          </tr>
+        `).join("");
+
+        tbody.querySelectorAll(".btn-sess-clear").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            try {
+              serverData = await bridge.apiPost("session_action", {
+                umo: btn.dataset.umo,
+                action: "clear",
+              });
+              renderAll(false);
+              showToast("已恢复该会话精简状态");
+            } catch (err) {
+              showToast("操作失败：" + (err.message || err));
+            }
+          });
+        });
+      }
+
+      function renderAll(resetDraft) {
+        if (!serverData) return;
+        if (resetDraft) loadDraftFromServer(serverData);
+        renderKPIs();
+        renderSources();
+        renderWindowTab();
+        renderSettingsTab();
+      }
+
+      async function fetchOverview(rescan) {
+        showBanner("", "");
+        try {
+          serverData = rescan
+            ? await bridge.apiPost("rescan", {})
+            : await bridge.apiGet("overview", {});
+          renderAll(!draft.dirty || rescan);
+          if (rescan) showToast("已重新扫描本地插件与 MCP 服务");
+        } catch (err) {
+          showBanner("读取工具箱数据失败：" + (err.message || err), "error");
+        }
+      }
+
+      async function saveSelection() {
+        const btn = $("btnSaveSel");
+        btn.disabled = true;
+        try {
+          serverData = await bridge.apiPost("save_selection", {
+            always_visible_sources: Array.from(draft.visSources),
+            always_hidden_sources: Array.from(draft.hidSources),
+            always_visible_patterns: draft.visPatterns,
+            always_hidden_patterns: draft.hidPatterns,
+          });
+          renderAll(true);
+          showToast("工具选择已保存并即时生效");
+        } catch (err) {
+          showToast("保存失败：" + (err.message || err));
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function saveWindowSettings() {
+        const btn = $("btnSaveWindow");
+        btn.disabled = true;
+        try {
+          serverData = await bridge.apiPost("save_settings", {
+            auto_new_window: {
+              enabled: $("winEnabled").checked,
+              enable_hard_limit: $("winHardLimit").checked,
+              notify_user: $("winNotify").checked,
+              scope_mode: $("winScope").value,
+              max_events: Number($("winMaxEvents").value || 0),
+              max_size_mb: Number($("winMaxSizeMb").value || 0),
+              max_age_days: Number($("winMaxAgeDays").value || 0),
+              min_idle_minutes: Number($("winIdleMin").value || 0),
+              hard_multiplier: Number($("winHardMult").value || 2.0),
+              carry_recent_turns: Number($("winCarryTurns").value || 4),
+              max_chars_per_carried_msg: Number($("winMaxChars").value || 1200),
+              whitelist_umos: $("winWhitelist").value.trim(),
+            },
+          });
+          renderAll(false);
+          showToast("自动开新窗配置已保存");
+        } catch (err) {
+          showToast("保存失败：" + (err.message || err));
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function saveGlobalSettings() {
+        const btn = $("btnSaveSettings");
+        btn.disabled = true;
+        try {
+          serverData = await bridge.apiPost("save_settings", {
+            toolbox: {
+              enabled: $("tbEnabled").checked,
+              skip_redundant_tool_validation: $("tbValCache").checked,
+              inject_prompt_hint: $("tbPromptHint").checked,
+              log_details: $("tbLogDetails").checked,
+              scope_mode: $("tbScope").value,
+              min_tools_to_activate: Number($("tbMinTools").value || 0),
+              default_pin_ttl_minutes: Number($("tbPinTtl").value || 60),
+              max_search_results: Number($("tbMaxSearch").value || 10),
+              whitelist_umos: $("tbWhitelist").value.trim(),
+            },
+          });
+          renderAll(false);
+          showToast("全局设置已保存");
+        } catch (err) {
+          showToast("保存失败：" + (err.message || err));
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      function bindUI() {
+        document.querySelectorAll(".tab").forEach((tab) => {
+          tab.addEventListener("click", () => {
+            document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+            document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+            tab.classList.add("active");
+            $("tab-" + tab.dataset.tab).classList.add("active");
+          });
+        });
+
+        $("searchInput").addEventListener("input", (e) => {
+          searchQuery = e.target.value || "";
+          renderSources();
+        });
+
+        document.querySelectorAll("#filterPills .pill").forEach((pill) => {
+          pill.addEventListener("click", () => {
+            document.querySelectorAll("#filterPills .pill").forEach((p) => p.classList.remove("active"));
+            pill.classList.add("active");
+            activeFilter = pill.dataset.filter;
+            renderSources();
+          });
+        });
+
+        $("advVisPatterns").addEventListener("input", (e) => {
+          draft.visPatterns = parsePatterns(e.target.value);
+          setDirty(true);
+          renderKPIs();
+          renderSources();
+        });
+        $("advHidPatterns").addEventListener("input", (e) => {
+          draft.hidPatterns = parsePatterns(e.target.value);
+          setDirty(true);
+          renderKPIs();
+          renderSources();
+        });
+
+        $("btnRescan").addEventListener("click", () => fetchOverview(true));
+        $("btnRefreshWin").addEventListener("click", () => fetchOverview(false));
+        $("winSearchInput").addEventListener("input", (e) => {
+          winSearchQuery = e.target.value || "";
+          renderWindowList();
+        });
+        document.querySelectorAll("#winStatusPills .pill").forEach((pill) => {
+          pill.addEventListener("click", () => {
+            document.querySelectorAll("#winStatusPills .pill").forEach((p) => p.classList.remove("active"));
+            pill.classList.add("active");
+            activeWinStatus = pill.dataset.wstatus;
+            renderWindowList();
+          });
+        });
+        $("btnSaveSel").addEventListener("click", saveSelection);
+        $("btnResetSel").addEventListener("click", () => {
+          if (serverData) renderAll(true);
+        });
+        $("btnSaveWindow").addEventListener("click", saveWindowSettings);
+        $("btnSaveSettings").addEventListener("click", saveGlobalSettings);
+      }
+
+      async function boot() {
+        bindUI();
+        bridge = window.AstrBotPluginView || window.AstrBotPluginPage;
+        if (!bridge || typeof bridge.apiGet !== "function") {
+          showBanner("未检测到 AstrBot 插件视图通道，请在 AstrBot WebUI「扩展功能 → 工具箱与加速面板」中打开。", "error");
+          return;
+        }
+        try {
+          if (typeof bridge.ready === "function") await bridge.ready();
+          if (typeof bridge.getContext === "function") {
+            const ctx = bridge.getContext();
+            if (ctx && typeof ctx.isDark === "boolean") {
+              document.documentElement.setAttribute("data-theme", ctx.isDark ? "dark" : "light");
+            }
+          }
+          if (typeof bridge.onContextChange === "function") {
+            bridge.onContextChange((ctx) => {
+              if (ctx && typeof ctx.isDark === "boolean") {
+                document.documentElement.setAttribute("data-theme", ctx.isDark ? "dark" : "light");
+              }
+            });
+          }
+        } catch (_) {}
+        await fetchOverview(false);
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", boot, { once: true });
+      } else {
+        boot();
+      }
+    })();
+  </script>
+</body>
+</html>

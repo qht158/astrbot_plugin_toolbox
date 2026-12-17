@@ -22,8 +22,17 @@ jobs:
           PKG="astrbot_plugin_toolbox"
           ZIP_NAME="${PKG}-${TAG}.zip"
           mkdir -p "dist/${PKG}"
-          cp main.py core.py metadata.yaml _conf_schema.json README.md LICENSE "dist/${PKG}/"
+          cp main.py core.py discovery.py window_core.py metadata.yaml _conf_schema.json README.md CHANGELOG.md LICENSE "dist/${PKG}/"
+          cp -r views "dist/${PKG}/"
+          find "dist/${PKG}" -name '__pycache__' -type d -exec rm -rf {} +
           (cd dist && zip -r "../${ZIP_NAME}" "${PKG}")
+
+      - name: Extract release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          ZIP_NAME="astrbot_plugin_toolbox-${TAG}.zip"
+          python3 -c 'import pathlib, re, sys; tag, zn = sys.argv[1], sys.argv[2]; p = pathlib.Path("CHANGELOG.md"); t = p.read_text(encoding="utf-8") if p.is_file() else ""; m = re.search(rf"^##\s+{re.escape(tag)}\b[^\n]*\n([\s\S]*?)(?=^##\s+|\Z)", t, re.M); notes = m.group(1).strip() if m else "详见仓库 README.md 与 CHANGELOG.md。"; pathlib.Path("release_notes.md").write_text(f"AstrBot 按需工具箱与加速套件（AutoToolbox）{tag}：直接下载 `{zn}` 在 AstrBot 后台「上传压缩包安装」即可。\n\n{notes}\n", encoding="utf-8")' "$TAG" "$ZIP_NAME"
 
       - name: Publish GitHub Release
         env:
@@ -35,4 +44,4 @@ jobs:
           gh release delete "${TAG}" --yes || true
           gh release create "${TAG}" "${ZIP_NAME}" \
             --title "AutoToolbox ${TAG}" \
-            --notes "AstrBot 按需工具箱（AutoToolbox）${TAG}：直接下载 ${ZIP_NAME} 在 AstrBot 后台「上传压缩包安装」即可。"
+            --notes-file release_notes.md

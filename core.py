@@ -4,9 +4,12 @@
 from __future__ import annotations
 
 import fnmatch
+import functools
 import json
 import re
+import threading
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -23,58 +26,48 @@ DEFAULT_CORE_PATTERNS: tuple[str, ...] = (
 )
 
 CATEGORY_SPECS: dict[str, dict[str, Any]] = {
-    "assistant_ext": {
-        "label": "日常与互动",
-        "keywords": ["日程", "提醒", "待办", "日历", "日记", "互动", "表情", "贴纸", "agenda", "reminder", "schedule", "calendar", "diary", "sticker"],
-        "patterns": ["reminder*", "schedule*", "calendar*", "agenda*", "diary*", "*sticker*", "*emoji*"],
-    },
     "memory": {
         "label": "记忆与笔记",
-        "keywords": ["记忆", "笔记", "备忘", "知识库", "memory", "note", "memo", "kb"],
-        "patterns": ["memory*", "*note*", "*memo*", "*_kb_*"],
+        "keywords": ["记忆", "笔记", "备忘", "日记", "日程", "提醒", "memory", "note", "diary", "reminder", "schedule"],
+        "patterns": ["*memory*", "*note*", "*diary*", "*reminder*", "*schedule*", "*agenda*"],
+    },
+    "search_web": {
+        "label": "联网与检索",
+        "keywords": ["搜索", "检索", "网页", "链接", "知识库", "search", "web", "url", "fetch", "kb"],
+        "patterns": ["*search*", "*fetch*", "*url*", "*web*", "*kb*", "*wiki*"],
     },
     "device_ctrl": {
-        "label": "设备与屏幕控制",
-        "keywords": ["电脑", "手机", "桌面", "截图", "屏幕", "控制", "pc", "phone", "desktop", "screen", "screenshot", "adb"],
-        "patterns": ["pc_*", "phone_*", "desktop_*", "screen_*", "adb_*", "*screenshot*"],
+        "label": "设备与系统控制",
+        "keywords": ["电脑", "手机", "截图", "屏幕", "控制", "智能家居", "设备", "pc", "phone", "screenshot", "adb", "device", "home"],
+        "patterns": ["pc_*", "phone_*", "adb_*", "*screenshot*", "*screen*", "*device*", "*camera*"],
     },
     "code_ops": {
         "label": "代码与运维",
-        "keywords": ["代码", "运维", "文件", "终端", "命令行", "搜索代码", "code", "shell", "file", "git", "python"],
+        "keywords": ["代码", "运维", "文件", "终端", "命令行", "脚本", "code", "shell", "file", "git", "python", "exec"],
         "patterns": [
             "file_*", "git_*", "code_*", "shell*", "bash*", "exec*",
-            "astrbot_*", "grep*", "python*",
+            "astrbot_*", "safe_*", "grep*", "local_*", "python*",
         ],
     },
-    "game": {
+    "media_music": {
+        "label": "影音与音乐",
+        "keywords": ["漫画", "影音", "视频", "音乐", "唱歌", "点歌", "图片", "语音", "表情", "manga", "video", "music", "song", "audio", "image", "photo", "voice"],
+        "patterns": [
+            "*manga*", "*comic*", "*video*", "*music*", "*song*", "*sing*",
+            "*audio*", "*voice*", "*photo*", "*image*", "*sticker*", "*meme*",
+        ],
+    },
+    "social_collab": {
+        "label": "社交与协作",
+        "keywords": ["社交", "社区", "论坛", "帖子", "群聊", "协同", "助手", "智能体", "forum", "social", "post", "thread", "group", "agent"],
+        "patterns": [
+            "*thread*", "*post*", "*feed*", "*forum*", "*group*", "*agent*", "*collab*",
+        ],
+    },
+    "game_fun": {
         "label": "游戏与娱乐",
-        "keywords": ["游戏", "娱乐", "战绩", "房间", "steam", "game", "play"],
-        "patterns": ["game_*", "*steam*"],
-    },
-    "media_read": {
-        "label": "影音与阅读",
-        "keywords": ["漫画", "影音", "视频", "阅读", "影视", "manga", "comic", "video", "media", "read"],
-        "patterns": ["*manga*", "*comic*", "*video*", "*media*"],
-    },
-    "music_audio": {
-        "label": "音乐与音频",
-        "keywords": ["音乐", "音频", "唱歌", "点歌", "歌曲", "语音", "music", "audio", "song", "voice"],
-        "patterns": ["music_*", "*song*", "*audio*", "*voice*"],
-    },
-    "social_forum": {
-        "label": "社交与社区",
-        "keywords": ["社交", "社区", "论坛", "动态", "帖子", "消息", "forum", "social", "feed", "post"],
-        "patterns": ["social_*", "forum_*", "*feed*", "*thread*", "*post*"],
-    },
-    "profile": {
-        "label": "资料与形象",
-        "keywords": ["人设", "头像", "形象", "资料", "身份", "profile", "identity", "avatar"],
-        "patterns": ["profile_*", "avatar_*", "identity_*"],
-    },
-    "agent_collab": {
-        "label": "多智能体与外部扩展",
-        "keywords": ["协同", "助手", "智能体", "协作", "mcp", "agent", "collab", "delegate"],
-        "patterns": ["agent_*", "collab_*", "delegate_*", "mcp__*"],
+        "keywords": ["游戏", "娱乐", "对局", "steam", "game", "play"],
+        "patterns": ["*game*", "*steam*", "*play*"],
     },
     "other": {
         "label": "其他工具",
@@ -91,10 +84,14 @@ class ToolMeta:
     parameters: dict[str, Any] = field(default_factory=dict)
     bytes_size: int = 0
     category: str = ""
+    origin_type: str = "unknown"  # plugin | mcp | builtin | unknown
+    origin_id: str = ""  # e.g. plugin:astrbot_plugin_foo | mcp:github
+    origin_name: str = ""
+    origin_label: str = ""
 
 
 def parse_pattern_list(raw: Any) -> list[str]:
-    """把逗号/顿号/分号/换行分隔的字符串或序列解析为去空列表。"""
+    """把逗号/顿号/分号/换行分隔的字符串或序列解析为去重去空列表。"""
     if raw is None:
         return []
     if isinstance(raw, str):
@@ -137,11 +134,12 @@ def should_handle_session(umo: str, config: dict[str, Any]) -> bool:
 
 def classify_tool(name: str, description: str = "") -> str:
     """按 CATEGORY_SPECS 顺序用 glob 匹配工具分类。"""
+    lowered_name = (name or "").lower()
     for key, spec in CATEGORY_SPECS.items():
         if key == "other":
             continue
         for pattern in spec.get("patterns", []):
-            if fnmatch.fnmatchcase(name, pattern):
+            if fnmatch.fnmatchcase(lowered_name, pattern.lower()):
                 return key
     return "other"
 
@@ -165,7 +163,7 @@ def resolve_category_alias(token: str) -> str | None:
 
 
 class SessionPinStore:
-    """按会话保存临时钉住的分类/工具规则与全量模式开关。"""
+    """按会话保存临时钉住的分类/来源/工具规则与全量模式开关。"""
 
     def __init__(self) -> None:
         self._pins: dict[str, list[dict[str, Any]]] = {}
@@ -179,13 +177,17 @@ class SessionPinStore:
         now_ts: float | None = None,
     ) -> dict[str, Any]:
         target_text = (target or "").strip()
-        category = resolve_category_alias(target_text)
-        if category is not None:
-            kind = "category"
-            value = category
-        else:
-            kind = "pattern"
+        if target_text.startswith(("plugin:", "mcp:", "builtin:")):
+            kind = "source"
             value = target_text
+        else:
+            category = resolve_category_alias(target_text)
+            if category is not None:
+                kind = "category"
+                value = category
+            else:
+                kind = "pattern"
+                value = target_text
         now = time.time() if now_ts is None else float(now_ts)
         expires_at = None if ttl_minutes <= 0 else now + float(ttl_minutes) * 60.0
         record = {
@@ -198,8 +200,7 @@ class SessionPinStore:
         }
         items = self._pins.setdefault(umo, [])
         items[:] = [
-            p for p in items
-            if not (p["kind"] == kind and p["value"] == value)
+            p for p in items if not (p["kind"] == kind and p["value"] == value)
         ]
         items.append(record)
         return record
@@ -210,19 +211,28 @@ class SessionPinStore:
             had = bool(self._pins.get(umo))
             self._pins.pop(umo, None)
             return had
-        category = resolve_category_alias(target_text)
         items = self._pins.get(umo, [])
         before = len(items)
-        if category is not None:
+        if target_text.startswith(("plugin:", "mcp:", "builtin:")):
             items[:] = [
-                p for p in items
-                if not (p["kind"] == "category" and p["value"] == category)
+                p
+                for p in items
+                if not (p["kind"] == "source" and p["value"] == target_text)
             ]
         else:
-            items[:] = [
-                p for p in items
-                if not (p["kind"] == "pattern" and p["target"] == target_text)
-            ]
+            category = resolve_category_alias(target_text)
+            if category is not None:
+                items[:] = [
+                    p
+                    for p in items
+                    if not (p["kind"] == "category" and p["value"] == category)
+                ]
+            else:
+                items[:] = [
+                    p
+                    for p in items
+                    if not (p["kind"] == "pattern" and p["target"] == target_text)
+                ]
         return len(items) < before
 
     def set_full_mode(self, umo: str, enabled: bool) -> None:
@@ -240,12 +250,24 @@ class SessionPinStore:
         now = time.time() if now_ts is None else float(now_ts)
         items = self._pins.get(umo, [])
         active = [
-            p for p in items
+            p
+            for p in items
             if p["expires_at"] is None or float(p["expires_at"]) > now
         ]
         if len(active) != len(items):
             self._pins[umo] = active
         return [dict(p) for p in active]
+
+    def snapshot_all(self, now_ts: float | None = None) -> dict[str, dict[str, Any]]:
+        """返回所有有置顶或全量模式会话的状态快照。"""
+        umos = set(self._pins.keys()) | set(self._full_mode)
+        out: dict[str, dict[str, Any]] = {}
+        for umo in sorted(umos):
+            pins = self.get_active_pins(umo, now_ts=now_ts)
+            full = self.is_full_mode(umo)
+            if pins or full:
+                out[umo] = {"full_mode": full, "pins": pins}
+        return out
 
     def clear(self, umo: str) -> None:
         self._pins.pop(umo, None)
@@ -256,10 +278,22 @@ def _matches_any(name: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(name, pat) for pat in patterns)
 
 
+def _matches_source(tool: ToolMeta, sources: set[str]) -> bool:
+    if not sources:
+        return False
+    if tool.origin_id and tool.origin_id in sources:
+        return True
+    if tool.origin_name and tool.origin_name in sources:
+        return True
+    return False
+
+
 def _matches_pin(tool: ToolMeta, pins: list[dict[str, Any]]) -> bool:
     for pin in pins:
         kind = pin.get("kind")
         value = str(pin.get("value") or "")
+        if kind == "source" and _matches_source(tool, {value}):
+            return True
         if kind == "category" and tool.category == value:
             return True
         if kind == "pattern" and (
@@ -267,6 +301,59 @@ def _matches_pin(tool: ToolMeta, pins: list[dict[str, Any]]) -> bool:
         ):
             return True
     return False
+
+
+def explain_tool_visibility(
+    tool: ToolMeta,
+    *,
+    config: dict[str, Any],
+    active_pins: list[dict[str, Any]] | None = None,
+    full_mode: bool = False,
+) -> tuple[bool, str]:
+    """返回单个工具在当前规则下是否常驻及命中的规则原因。
+
+    优先级（从高到低）：
+    1. meta（toolbox_search / toolbox_call 入口工具） -> visible
+    2. disabled / full_mode -> visible
+    3. pin（会话临时置顶） -> visible
+    4. tool_hidden（always_hidden_patterns） -> hidden
+    5. tool_visible（always_visible_patterns） -> visible
+    6. source_hidden（always_hidden_sources） -> hidden
+    7. source_visible（always_visible_sources） -> visible
+    8. default（默认收入抽屉） -> hidden
+    """
+    if tool.name in TOOLBOX_META_TOOL_NAMES:
+        return True, "meta"
+    cfg = config or {}
+    if not cfg.get("enabled", True):
+        return True, "disabled"
+    if full_mode:
+        return True, "full_mode"
+
+    pins = active_pins or []
+    if _matches_pin(tool, pins):
+        return True, "pin"
+
+    hidden_patterns = parse_pattern_list(cfg.get("always_hidden_patterns", ""))
+    if _matches_any(tool.name, hidden_patterns):
+        return False, "tool_hidden"
+
+    if "always_visible_patterns" in cfg:
+        visible_patterns = parse_pattern_list(cfg.get("always_visible_patterns"))
+    else:
+        visible_patterns = list(DEFAULT_CORE_PATTERNS)
+    if _matches_any(tool.name, visible_patterns):
+        return True, "tool_visible"
+
+    hidden_sources = set(parse_pattern_list(cfg.get("always_hidden_sources", [])))
+    if _matches_source(tool, hidden_sources):
+        return False, "source_hidden"
+
+    visible_sources = set(parse_pattern_list(cfg.get("always_visible_sources", [])))
+    if _matches_source(tool, visible_sources):
+        return True, "source_visible"
+
+    return False, "default"
 
 
 def partition_tools(
@@ -282,38 +369,17 @@ def partition_tools(
     if not cfg.get("enabled", True) or full_mode or len(tools) <= min_tools:
         return list(tools), []
 
-    if "always_visible_patterns" in cfg:
-        visible_patterns = parse_pattern_list(cfg.get("always_visible_patterns"))
-    else:
-        visible_patterns = list(DEFAULT_CORE_PATTERNS)
-    hidden_patterns = parse_pattern_list(cfg.get("always_hidden_patterns", ""))
-    pins = active_pins or []
-
     visible: list[ToolMeta] = []
     hidden: list[ToolMeta] = []
     for tool in tools:
-        if tool.name in TOOLBOX_META_TOOL_NAMES:
-            visible.append(tool)
-        elif _matches_pin(tool, pins):
-            visible.append(tool)
-        elif _matches_any(tool.name, hidden_patterns):
-            hidden.append(tool)
-        elif _matches_any(tool.name, visible_patterns):
+        is_vis, _ = explain_tool_visibility(
+            tool, config=cfg, active_pins=active_pins, full_mode=full_mode
+        )
+        if is_vis:
             visible.append(tool)
         else:
             hidden.append(tool)
     return visible, hidden
-
-
-def _tool_bytes(tool: ToolMeta) -> int:
-    if tool.bytes_size > 0:
-        return tool.bytes_size
-    payload = {
-        "name": tool.name,
-        "description": tool.description,
-        "parameters": tool.parameters,
-    }
-    return len(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
 
 
 def _param_names(parameters: dict[str, Any]) -> list[str]:
@@ -330,7 +396,7 @@ def search_hidden_tools(
     category: str = "",
     limit: int = 10,
 ) -> dict[str, Any]:
-    """检索抽屉工具；无查询词时返回分类索引。"""
+    """检索抽屉工具；无查询词时返回分类索引，同时支持按插件/MCP 来源名匹配。"""
     query_text = (query or "").strip()
     category_text = (category or "").strip()
     total_hidden = len(hidden_tools)
@@ -365,6 +431,7 @@ def search_hidden_tools(
             continue
         name_l = tool.name.lower()
         desc_l = (tool.description or "").lower()
+        origin_l = f"{tool.origin_name} {tool.origin_label} {tool.origin_id}".lower()
         spec = CATEGORY_SPECS.get(tool.category, CATEGORY_SPECS["other"])
         cat_text = (str(spec["label"]) + " " + " ".join(spec["keywords"])).lower()
         param_names = [p.lower() for p in _param_names(tool.parameters)]
@@ -378,6 +445,8 @@ def search_hidden_tools(
                     score += 100
                 elif tok in name_l:
                     score += 50
+                elif tok in origin_l:
+                    score += 40
                 elif tok in cat_text:
                     score += 30
                 elif tok in desc_l:
@@ -395,17 +464,18 @@ def search_hidden_tools(
         desc = tool.description or ""
         if len(desc) > 240:
             desc = desc[:240]
-        matches.append(
-            {
-                "name": tool.name,
-                "category": tool.category,
-                "category_label": CATEGORY_SPECS.get(
-                    tool.category, CATEGORY_SPECS["other"]
-                )["label"],
-                "description": desc,
-                "parameters": tool.parameters,
-            }
-        )
+        match_item: dict[str, Any] = {
+            "name": tool.name,
+            "category": tool.category,
+            "category_label": CATEGORY_SPECS.get(
+                tool.category, CATEGORY_SPECS["other"]
+            )["label"],
+            "description": desc,
+            "parameters": tool.parameters,
+        }
+        if tool.origin_label:
+            match_item["source"] = tool.origin_label
+        matches.append(match_item)
     categories = [
         {
             "category": key,
@@ -476,13 +546,53 @@ def parse_tool_arguments(raw_args: Any) -> dict[str, Any]:
     raise ValueError("工具参数解析后不是 JSON 对象（dict）")
 
 
+def coerce_tool_arguments(
+    args: dict[str, Any], parameters_schema: dict[str, Any] | None
+) -> dict[str, Any]:
+    """按目标工具 JSON Schema 对常见的字符串化数字/布尔参数做安全类型容错转换。"""
+    if not isinstance(args, dict) or not isinstance(parameters_schema, dict):
+        return dict(args) if isinstance(args, dict) else {}
+    props = parameters_schema.get("properties")
+    if not isinstance(props, dict) or not props:
+        return dict(args)
+
+    coerced = dict(args)
+    for key, value in list(coerced.items()):
+        prop_meta = props.get(key)
+        if not isinstance(prop_meta, dict) or not isinstance(value, str):
+            continue
+        expected = prop_meta.get("type")
+        if isinstance(expected, list):
+            expected_types = {str(t) for t in expected}
+        elif isinstance(expected, str):
+            expected_types = {expected}
+        else:
+            continue
+        text = value.strip()
+        if not text:
+            continue
+        if "integer" in expected_types and "string" not in expected_types:
+            try:
+                coerced[key] = int(text)
+            except ValueError:
+                pass
+        elif "number" in expected_types and "string" not in expected_types:
+            try:
+                coerced[key] = float(text)
+            except ValueError:
+                pass
+        elif "boolean" in expected_types and "string" not in expected_types:
+            low = text.lower()
+            if low in ("true", "1", "yes"):
+                coerced[key] = True
+            elif low in ("false", "0", "no"):
+                coerced[key] = False
+    return coerced
+
+
 # ---------------------------------------------------------------------------
 # ToolSchema 元校验缓存补丁器（线程安全、幂等安装、可干净卸载）
 # ---------------------------------------------------------------------------
-
-import functools
-import threading
-from collections import OrderedDict
 
 try:
     import jsonschema as _jsonschema
@@ -491,11 +601,7 @@ except ImportError:  # pragma: no cover - 无 jsonschema 环境下安全降级
 
 
 class ToolSchemaValidationCache:
-    """仅缓存已通过 Draft202012 META_SCHEMA 校验的 dict schema。
-
-    缓存键为规范化 JSON 序列化结果，原位修改 dict 会产生新键，不会误命中；
-    非法 schema 不写入缓存，每次都会正常抛出 ValidationError。
-    """
+    """仅缓存已通过 Draft202012 META_SCHEMA 校验的 dict schema。"""
 
     def __init__(self, max_entries: int = 4096) -> None:
         self.max_entries = max(1, int(max_entries))
@@ -542,7 +648,6 @@ class ToolSchemaValidationCache:
                 return None
             self._misses += 1
 
-        # 未命中：先调原函数校验，非法 schema 直接抛异常且不缓存
         result = original(instance, schema)
         with self._lock:
             if key not in self._entries:

@@ -1,7 +1,12 @@
 name: astrbot_plugin_toolbox
-display_name: 按需工具箱 (AutoToolbox)
-short_desc: 精简每轮挂载的常驻工具数量以大幅降低 Token 消耗与提速，低频工具自动收纳并在需要时由模型当轮检索执行
-desc: 精简每轮挂载的常驻工具数量以大幅降低 Token 消耗与提速，低频工具自动收纳并在需要时由模型当轮检索执行
-version: 1.1.0
+display_name: 按需工具箱与加速套件 (AutoToolbox)
+short_desc: 自动扫描本机插件与 MCP，支持可视化勾选常驻/抽屉工具、Schema 元校验缓存加速，并集成自动无感开新窗
+desc: 精简每轮挂载的常驻工具以大幅降低 Token 消耗与提速；自动检测本地已安装插件与 MCP 服务，支持在独立可视化面板中按插件或单个工具勾选常驻/抽屉；内置 Schema 元校验缓存与自动无感开新窗防膨胀。
+version: 2.0.0
 author: qht158
 repo: https://github.com/qht158/astrbot_plugin_toolbox
+views:
+  - name: dashboard
+    target: plugin_page
+    title: 工具箱与加速面板
+    description: 自动扫描本地插件与 MCP，可视化勾选常驻/抽屉工具、查看节省 Token 并管理自动无感开新窗

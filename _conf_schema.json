@@ -10,11 +10,7 @@
     "hint": "all=全部会话，private_only=仅私聊，whitelist=仅白名单 UMO",
     "type": "string",
     "default": "all",
-    "options": [
-      "all",
-      "private_only",
-      "whitelist"
-    ]
+    "options": ["all", "private_only", "whitelist"]
   },
   "whitelist_umos": {
     "description": "白名单 UMO 列表",
@@ -22,21 +18,39 @@
     "type": "text",
     "default": ""
   },
+  "always_visible_sources": {
+    "description": "常驻桌面的插件 / MCP 服务（自动扫描）",
+    "hint": "自动检测本机已安装插件与 MCP 服务，勾选后其工具默认常驻桌面；也可在「扩展功能 → 工具箱与加速面板」展开勾选单个工具",
+    "type": "list",
+    "default": [],
+    "options": [],
+    "labels": [],
+    "subtitles": []
+  },
+  "always_hidden_sources": {
+    "description": "强制收入抽屉的插件 / MCP 服务（自动扫描）",
+    "hint": "勾选后整组工具默认收进抽屉按需检索；仍可对单个工具用常驻规则覆盖",
+    "type": "list",
+    "default": [],
+    "options": [],
+    "labels": [],
+    "subtitles": []
+  },
   "min_tools_to_activate": {
     "description": "触发收纳的最少工具数",
-    "hint": "当前请求工具总数不超过此值时不收纳，避免影响轻量会话场景",
+    "hint": "当前请求工具总数不超过此值时不收纳，避免影响轻量场景",
     "type": "int",
     "default": 30
   },
   "always_visible_patterns": {
-    "description": "常驻桌面工具匹配规则",
-    "hint": "支持通配符 *，逗号或换行分隔；匹配的工具始终保留在常驻列表，不收入抽屉",
+    "description": "常驻桌面单工具匹配规则（进阶微调）",
+    "hint": "支持通配符 *，逗号或换行分隔；优先级高于插件/MCP 整组规则，适合单独放行某个工具",
     "type": "text",
     "default": "send_message_to_user, astr_kb_search, web_search*, fetch_url*, reminder*, schedule*"
   },
   "always_hidden_patterns": {
-    "description": "强制收入抽屉的工具匹配规则",
-    "hint": "支持通配符 *，逗号或换行分隔；优先级高于常驻规则、低于临时 /tools pin",
+    "description": "强制收入抽屉的单工具匹配规则（进阶微调）",
+    "hint": "支持通配符 *，逗号或换行分隔；优先级高于常驻规则、低于临时 /tools pin，适合单独藏起某个重型工具",
     "type": "text",
     "default": ""
   },
@@ -69,5 +83,91 @@
     "hint": "开启后在控制台输出每次工具收纳/抽屉调用的简明统计，便于调试与观测",
     "type": "bool",
     "default": true
+  },
+  "auto_new_window": {
+    "description": "自动无感开新窗（会话防膨胀）",
+    "hint": "当会话历史事件过多、体积过大或存活过久时无感切新窗并携带最近几轮干净对话，防止历史膨胀拖慢回复",
+    "type": "object",
+    "items": {
+      "enabled": {
+        "description": "是否启用自动无感开新窗",
+        "hint": "关闭后不再自动换窗，仍可使用 /autonew 指令或面板手动切窗",
+        "type": "bool",
+        "default": true
+      },
+      "scope_mode": {
+        "description": "自动开新窗生效范围",
+        "hint": "inherit=继承工具箱范围，all=全部会话，private_only=仅私聊，whitelist=仅白名单",
+        "type": "string",
+        "default": "inherit",
+        "options": ["inherit", "all", "private_only", "whitelist"]
+      },
+      "whitelist_umos": {
+        "description": "开新窗独立白名单 UMO",
+        "hint": "仅当上方范围选择 whitelist 时生效，逗号或换行分隔",
+        "type": "text",
+        "default": ""
+      },
+      "max_events": {
+        "description": "软触发：单窗口最大事件数",
+        "hint": "达到此数量且满足空闲时长时触发无感换窗",
+        "type": "int",
+        "default": 600
+      },
+      "max_size_mb": {
+        "description": "软触发：单窗口最大体积 (MB)",
+        "hint": "达到此体积且满足空闲时长时触发无感换窗",
+        "type": "float",
+        "default": 4.0
+      },
+      "max_age_days": {
+        "description": "软触发：单窗口最大存活天数",
+        "hint": "达到此天数且满足空闲时长时触发无感换窗",
+        "type": "float",
+        "default": 7.0
+      },
+      "min_idle_minutes": {
+        "description": "软触发：最小空闲分钟数",
+        "hint": "仅在会话空闲超过此分钟数时执行软触发换窗，避免打断热聊",
+        "type": "float",
+        "default": 30.0
+      },
+      "enable_hard_limit": {
+        "description": "是否启用硬上限强制换窗",
+        "hint": "开启后超过硬上限立即无感换窗，无需等待空闲",
+        "type": "bool",
+        "default": true
+      },
+      "hard_multiplier": {
+        "description": "硬上限倍数（相对软上限）",
+        "hint": "硬上限 = 软上限 × 此倍数，建议 1.5-3.0",
+        "type": "float",
+        "default": 2.0
+      },
+      "carry_recent_turns": {
+        "description": "换窗时携带的最近对话轮数",
+        "hint": "保留最近 N 轮干净对话作为新窗口上下文，防止断片",
+        "type": "int",
+        "default": 4
+      },
+      "max_chars_per_carried_msg": {
+        "description": "携带消息的最大字符数",
+        "hint": "单条携带消息截断长度，避免超长文本撑爆新窗口",
+        "type": "int",
+        "default": 1200
+      },
+      "notify_user": {
+        "description": "换窗时是否提示用户",
+        "hint": "开启后会在会话中发送一条简短提示，默认静默无感",
+        "type": "bool",
+        "default": false
+      },
+      "debug_log": {
+        "description": "是否开启自动换窗调试日志",
+        "hint": "开启后输出详细的窗口统计与触发判定日志",
+        "type": "bool",
+        "default": false
+      }
+    }
   }
 }
