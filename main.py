@@ -363,7 +363,7 @@ def _optional_filter_hook(attr_name: str):
     PLUGIN_NAME,
     "qht158",
     "按需工具箱与加速套件：自动扫描插件/MCP、可视化勾选常驻工具、Schema 元校验缓存与自动无感开新窗",
-    "2.0.0",
+    "2.0.1",
 )
 class ToolboxPlugin(Star):
     """集按需工具瘦身、自动插件/MCP 发现、独立可视化面板与自动无感开新窗于一体。"""
@@ -895,7 +895,7 @@ class ToolboxPlugin(Star):
             )
 
         return {
-            "version": "2.0.0",
+            "version": "2.0.1",
             "last_scan_time": self._last_scan_time,
             "summary": {
                 "total_sources": len(serialized_sources),

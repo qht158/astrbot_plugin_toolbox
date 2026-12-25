@@ -7,48 +7,100 @@
   <script src="/api/plugin/page/bridge-sdk.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
-    :root {
-      --bg: #0f1117;
-      --bg-elev: #171a23;
-      --bg-card: #1c202b;
-      --bg-hover: #242938;
-      --border: rgba(255, 255, 255, 0.09);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --text: #eef1f7;
-      --text-muted: #9aa3b5;
-      --accent: #6c8cff;
-      --accent-soft: rgba(108, 140, 255, 0.16);
-      --ok: #34d399;
-      --ok-soft: rgba(52, 211, 153, 0.15);
-      --warn: #fbbf24;
-      --warn-soft: rgba(251, 191, 36, 0.15);
-      --danger: #f87171;
-      --danger-soft: rgba(248, 113, 113, 0.15);
-      --purple: #a78bfa;
-      --purple-soft: rgba(167, 139, 250, 0.16);
+
+    :root,
+    html[data-theme="dark"] {
+      --bg: #0b111b;
+      --bg-subtle: #0e1522;
+      --bg-elev: #111927;
+      --bg-card: #131b29;
+      --bg-hover: #1a2536;
+      --border: #223044;
+      --border-strong: #324663;
+      --text: #edf2f7;
+      --text-muted: #93a4bc;
+      --text-dim: #6f829c;
+
+      /* 工具箱面板主色：翡翠绿 + 暖琥珀点缀 */
+      --accent: #10b981;
+      --accent-hover: #18cf92;
+      --accent-text: #34d399;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --accent-border: rgba(52, 211, 153, 0.36);
+
+      --ok: #22c55e;
+      --ok-text: #4ade80;
+      --ok-soft: rgba(34, 197, 94, 0.14);
+      --ok-border: rgba(34, 197, 94, 0.36);
+
+      --warn: #f59e0b;
+      --warn-text: #fbbf24;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --warn-border: rgba(245, 158, 11, 0.38);
+
+      --danger: #ef4444;
+      --danger-text: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --danger-border: rgba(239, 68, 68, 0.38);
+
+      /* MCP 与群聊分类：沉稳晴蓝（替代泛滥紫蓝） */
+      --purple: #38bdf8;
+      --purple-text: #7dd3fc;
+      --purple-soft: rgba(56, 189, 248, 0.13);
+      --purple-border: rgba(56, 189, 248, 0.36);
+
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+      --shadow-md: 0 12px 28px rgba(0, 0, 0, 0.42);
+      --focus-ring: #34d399;
       --radius: 12px;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-sm: 8px;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      color-scheme: dark;
     }
+
     html[data-theme="light"] {
-      --bg: #f5f7fb;
-      --bg-elev: #ffffff;
+      --bg: #f4f6f9;
+      --bg-subtle: #ebeff5;
+      --bg-elev: #f8fafc;
       --bg-card: #ffffff;
-      --bg-hover: #f0f3fa;
-      --border: rgba(15, 23, 42, 0.09);
-      --border-strong: rgba(15, 23, 42, 0.18);
-      --text: #141923;
-      --text-muted: #5c667a;
-      --accent: #3b66f5;
-      --accent-soft: rgba(59, 102, 245, 0.1);
-      --ok: #059669;
-      --ok-soft: rgba(5, 150, 105, 0.12);
+      --bg-hover: #f0f4f8;
+      --border: #d8e0eb;
+      --border-strong: #b6c3d5;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-dim: #64748b;
+
+      --accent: #059669;
+      --accent-hover: #047857;
+      --accent-text: #047857;
+      --accent-soft: rgba(5, 150, 105, 0.1);
+      --accent-border: rgba(5, 150, 105, 0.34);
+
+      --ok: #16a34a;
+      --ok-text: #15803d;
+      --ok-soft: rgba(22, 163, 74, 0.1);
+      --ok-border: rgba(22, 163, 74, 0.32);
+
       --warn: #d97706;
-      --warn-soft: rgba(217, 119, 6, 0.12);
+      --warn-text: #b45309;
+      --warn-soft: rgba(217, 119, 6, 0.11);
+      --warn-border: rgba(217, 119, 6, 0.34);
+
       --danger: #dc2626;
+      --danger-text: #b91c1c;
       --danger-soft: rgba(220, 38, 38, 0.1);
-      --purple: #7c3aed;
-      --purple-soft: rgba(124, 58, 237, 0.1);
+      --danger-border: rgba(220, 38, 38, 0.32);
+
+      --purple: #0284c7;
+      --purple-text: #0369a1;
+      --purple-soft: rgba(2, 132, 199, 0.1);
+      --purple-border: rgba(2, 132, 199, 0.32);
+
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 12px 28px rgba(15, 23, 42, 0.14);
+      --focus-ring: #047857;
+      color-scheme: light;
     }
 
     html, body {
@@ -60,51 +112,92 @@
       font-family: var(--sans);
       font-size: 14px;
       line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .icon {
+      display: inline-block;
+      flex-shrink: 0;
+      vertical-align: middle;
+    }
+
+    .mono {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
     }
 
     .shell {
-      max-width: 1380px;
+      max-width: 1360px;
       margin: 0 auto;
-      padding: 16px 20px 44px;
+      padding: 16px 22px 48px;
     }
 
+    /* ===========================
+       Compact Brand Topbar
+       =========================== */
     .header {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 18px;
+      gap: 14px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
     }
+
+    .brand-block {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex: 1 1 320px;
+    }
+
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .title-group {
+      min-width: 0;
+    }
+
     .title-group h1 {
       margin: 0;
-      font-size: 20px;
+      font-size: 17px;
       font-weight: 700;
+      letter-spacing: -0.015em;
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
+      line-height: 1.3;
     }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 11px;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-    .badge.ok { background: var(--ok-soft); color: var(--ok); }
-    .badge.warn { background: var(--warn-soft); color: var(--warn); }
-    .badge.danger { background: var(--danger-soft); color: var(--danger); }
-    .badge.purple { background: var(--purple-soft); color: var(--purple); }
-    .badge.muted { background: var(--bg-hover); color: var(--text-muted); }
 
     .subtitle {
       font-size: 12px;
       color: var(--text-muted);
       margin-top: 3px;
+      word-break: break-word;
     }
 
     .actions {
@@ -114,88 +207,259 @@
       flex-wrap: wrap;
     }
 
+    /* ===========================
+       Badges
+       =========================== */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 21px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .badge.ok {
+      background: var(--ok-soft);
+      border-color: var(--ok-border);
+      color: var(--ok-text);
+    }
+    .badge.warn {
+      background: var(--warn-soft);
+      border-color: var(--warn-border);
+      color: var(--warn-text);
+    }
+    .badge.danger {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger-text);
+    }
+    .badge.purple {
+      background: var(--purple-soft);
+      border-color: var(--purple-border);
+      color: var(--purple-text);
+    }
+    .badge.muted {
+      background: var(--bg-elev);
+      border-color: var(--border);
+      color: var(--text-muted);
+    }
+
+    /* ===========================
+       Buttons
+       =========================== */
     button {
       font-family: inherit;
       font-size: 13px;
       font-weight: 600;
-      border-radius: 8px;
-      padding: 7px 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 34px;
+      border-radius: var(--radius-sm);
+      padding: 6px 13px;
       border: 1px solid var(--border-strong);
-      background: var(--bg-card);
+      background: var(--bg-elev);
       color: var(--text);
       cursor: pointer;
-      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+      white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
     }
-    button:hover:not(:disabled) { background: var(--bg-hover); }
+    button:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: var(--text-dim);
+    }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.primary {
       background: var(--accent);
       border-color: var(--accent);
-      color: #fff;
+      color: #ffffff;
     }
-    button.primary:hover:not(:disabled) { opacity: 0.9; background: var(--accent); }
-    button.sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+    button.icon-only {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+    }
+    button.sm {
+      min-height: 29px;
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 7px;
+    }
 
+    /* ===========================
+       Banner
+       =========================== */
+    .banner {
+      display: none;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      font-weight: 500;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+    }
+    .banner.show { display: flex; }
+    .banner.error {
+      background: var(--danger-soft);
+      color: var(--danger-text);
+      border-color: var(--danger-border);
+    }
+    .banner.info {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border-color: var(--accent-border);
+    }
+
+    /* ===========================
+       KPI Strip
+       =========================== */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 12px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .kpi {
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 14px 16px;
-    }
-    .kpi-label { font-size: 12px; color: var(--text-muted); }
-    .kpi-value { font-size: 22px; font-weight: 700; margin: 4px 0 2px; }
-    .kpi-sub { font-size: 12px; color: var(--text-muted); }
-
-    .tabs {
+      box-shadow: var(--shadow-sm);
       display: flex;
-      gap: 6px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 16px;
-      overflow-x: auto;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      border-top: 2px solid var(--border-strong);
     }
-    .tab {
-      border: none;
-      background: transparent;
+    .kpi.kpi-accent { border-top-color: var(--accent); }
+    .kpi.kpi-info { border-top-color: var(--purple); }
+    .kpi.kpi-ok { border-top-color: var(--ok); }
+    .kpi.kpi-amber { border-top-color: var(--warn); }
+
+    .kpi-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 500;
       color: var(--text-muted);
-      padding: 10px 14px;
-      border-radius: 8px 8px 0 0;
-      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kpi-icon { color: var(--text-dim); }
+    .kpi-value {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25;
+      margin-top: 2px;
+    }
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .tab:hover { color: var(--text); background: var(--bg-hover); }
-    .tab.active {
-      color: var(--accent);
-      border-bottom-color: var(--accent);
-      background: transparent;
+
+    /* ===========================
+       Segmented Tabs
+       =========================== */
+    .tabs {
+      display: inline-flex;
+      max-width: 100%;
+      gap: 4px;
+      padding: 4px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 16px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
+    .tab {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      min-height: 34px;
+      padding: 0 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tab:hover:not(.active) {
+      color: var(--text);
+      background: var(--bg-hover);
+      border-color: transparent;
+    }
+    .tab.active {
+      color: var(--text);
+      background: var(--bg-card);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-sm);
+    }
+    .tab.active .icon { color: var(--accent-text); }
 
     .panel { display: none; }
     .panel.active { display: block; }
 
-    .toolbar {
+    /* ===========================
+       Toolbar, Search & Filter Pills
+       =========================== */
+    .toolbar,
+    .win-toolbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
-    .search-box {
+    .search-wrap {
+      position: relative;
       flex: 1 1 260px;
       max-width: 420px;
-      padding: 8px 12px;
-      border-radius: 8px;
+    }
+    .search-wrap .search-ico {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-dim);
+      pointer-events: none;
+    }
+    .search-box {
+      width: 100%;
+      height: 36px;
+      padding: 0 12px 0 34px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border-strong);
-      background: var(--bg-elev);
+      background: var(--bg-card);
       color: var(--text);
       font-size: 13px;
       outline: none;
+      transition: border-color 0.14s;
     }
     .search-box:focus { border-color: var(--accent); }
 
@@ -205,19 +469,29 @@
       gap: 6px;
     }
     .pill {
-      padding: 5px 11px;
+      min-height: 30px;
+      padding: 0 12px;
       border-radius: 999px;
       font-size: 12px;
+      font-weight: 550;
       border: 1px solid var(--border);
       background: var(--bg-card);
       color: var(--text-muted);
     }
+    .pill:hover:not(.active) {
+      border-color: var(--border-strong);
+      color: var(--text);
+      background: var(--bg-hover);
+    }
     .pill.active {
       background: var(--accent-soft);
-      border-color: var(--accent);
-      color: var(--accent);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
     }
 
+    /* ===========================
+       Source Grid & Tool Cards
+       =========================== */
     .source-list {
       display: flex;
       flex-direction: column;
@@ -234,23 +508,26 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       overflow: hidden;
-      transition: border-color 0.15s;
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.14s ease;
     }
     .source-card:hover {
       border-color: var(--border-strong);
     }
     .source-card.open {
       grid-column: 1 / -1;
-      border-color: var(--accent);
+      border-color: var(--accent-border);
+      box-shadow: inset 0 2px 0 var(--accent), var(--shadow-sm);
     }
     .source-head {
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      gap: 8px;
-      padding: 11px 12px;
+      gap: 9px;
+      padding: 12px 13px;
       cursor: pointer;
       user-select: none;
+      transition: background 0.14s;
     }
     .source-head:hover { background: var(--bg-hover); }
     .source-card.open .source-head {
@@ -259,7 +536,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 11px 14px;
+      padding: 12px 14px;
     }
     .source-info {
       display: flex;
@@ -273,15 +550,20 @@
       flex: 1;
     }
     .chevron {
-      width: 14px;
-      text-align: center;
-      color: var(--text-muted);
-      font-size: 11px;
+      width: 15px;
+      height: 15px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-dim);
       margin-top: 3px;
       flex-shrink: 0;
-      transition: transform 0.15s;
+      transition: transform 0.16s ease, color 0.16s ease;
     }
-    .source-card.open .chevron { transform: rotate(90deg); }
+    .source-card.open .chevron {
+      transform: rotate(90deg);
+      color: var(--accent-text);
+    }
     .source-title-row {
       display: flex;
       align-items: center;
@@ -289,11 +571,11 @@
       gap: 6px;
     }
     .source-title {
-      font-weight: 600;
+      font-weight: 650;
       font-size: 13.5px;
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
       min-width: 0;
       flex: 1;
     }
@@ -315,6 +597,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      font-variant-numeric: tabular-nums;
     }
     .source-controls {
       display: flex;
@@ -329,7 +612,7 @@
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       width: 100%;
-      background: var(--bg);
+      background: var(--bg-subtle);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 2px;
@@ -340,27 +623,46 @@
       display: inline-flex;
     }
     .segmented button {
-      border: none;
+      border: 1px solid transparent;
       background: transparent;
       color: var(--text-muted);
-      padding: 4px 8px;
+      min-height: 26px;
+      padding: 3px 9px;
       font-size: 11.5px;
+      font-weight: 600;
       border-radius: 6px;
       white-space: nowrap;
     }
-    .segmented button.active-vis { background: var(--ok-soft); color: var(--ok); }
-    .segmented button.active-auto { background: var(--accent-soft); color: var(--accent); }
-    .segmented button.active-hid { background: var(--warn-soft); color: var(--warn); }
+    .segmented button:hover:not([class*="active-"]) {
+      background: var(--bg-hover);
+      color: var(--text);
+      border-color: transparent;
+    }
+    .segmented button.active-vis {
+      background: var(--ok-soft);
+      border-color: var(--ok-border);
+      color: var(--ok-text);
+    }
+    .segmented button.active-auto {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+    }
+    .segmented button.active-hid {
+      background: var(--warn-soft);
+      border-color: var(--warn-border);
+      color: var(--warn-text);
+    }
 
     .tool-list {
       display: none;
       border-top: 1px solid var(--border);
-      background: var(--bg-elev);
-      padding: 10px 12px;
+      background: var(--bg-subtle);
+      padding: 12px;
     }
     .source-card.open .tool-list {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
       gap: 8px;
     }
     .tool-row {
@@ -368,12 +670,14 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 8px 11px;
+      padding: 9px 11px;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       background: var(--bg-card);
       min-width: 0;
+      transition: border-color 0.14s;
     }
+    .tool-row:hover { border-color: var(--border-strong); }
     .tool-main { min-width: 0; flex: 1; }
     .tool-name {
       font-family: var(--mono);
@@ -387,7 +691,7 @@
     .tool-desc {
       font-size: 11.5px;
       color: var(--text-muted);
-      margin-top: 2px;
+      margin-top: 3px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -400,10 +704,10 @@
     }
 
     details.no-tools-group {
-      background: var(--bg-elev);
+      background: var(--bg-subtle);
       border: 1px dashed var(--border-strong);
       border-radius: var(--radius);
-      padding: 10px 12px;
+      padding: 11px 13px;
     }
     details.no-tools-group summary {
       cursor: pointer;
@@ -414,6 +718,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
       user-select: none;
     }
     details.no-tools-group summary::-webkit-details-marker { display: none; }
@@ -422,21 +727,15 @@
       color: var(--text);
     }
 
-    /* Window monitor adapter classification & multi-column cards */
-    .win-toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
+    /* ===========================
+       Window Monitor Adapter Groups
+       =========================== */
     .adapter-pills {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
       margin-bottom: 12px;
-      padding-bottom: 10px;
+      padding-bottom: 12px;
       border-bottom: 1px solid var(--border);
     }
     .adapter-pills .pill {
@@ -446,8 +745,9 @@
     }
     .pill-cnt {
       font-size: 11px;
-      opacity: 0.78;
+      opacity: 0.8;
       font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
     }
     .win-groups {
       display: flex;
@@ -455,7 +755,7 @@
       gap: 12px;
     }
     details.win-group {
-      background: var(--bg-elev);
+      background: var(--bg-subtle);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 10px 12px;
@@ -469,7 +769,7 @@
       justify-content: space-between;
       gap: 8px;
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 650;
       user-select: none;
     }
     details.win-group summary::-webkit-details-marker { display: none; }
@@ -482,6 +782,7 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      flex-wrap: wrap;
     }
     .win-grid {
       display: grid;
@@ -493,15 +794,22 @@
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 10px 12px;
+      padding: 11px 12px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
       min-width: 0;
+      transition: border-color 0.14s;
     }
     .win-card:hover { border-color: var(--border-strong); }
-    .win-card.warn-border { border-color: var(--warn); }
-    .win-card.danger-border { border-color: var(--danger); }
+    .win-card.warn-border {
+      border-color: var(--warn-border);
+      box-shadow: inset 0 2px 0 var(--warn);
+    }
+    .win-card.danger-border {
+      border-color: var(--danger-border);
+      box-shadow: inset 0 2px 0 var(--danger);
+    }
     .win-card-top {
       display: flex;
       align-items: center;
@@ -519,7 +827,7 @@
     .win-card-target {
       font-family: var(--mono);
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 700;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -542,7 +850,7 @@
       background: var(--bg-elev);
       border: 1px solid var(--border);
       border-radius: 7px;
-      padding: 5px 7px;
+      padding: 6px 8px;
       min-width: 0;
     }
     .win-metric-k {
@@ -557,6 +865,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
     }
     .win-card-foot {
       display: flex;
@@ -572,11 +881,13 @@
       white-space: nowrap;
     }
     .win-more-bar {
-      margin-top: 8px;
+      margin-top: 10px;
       text-align: center;
     }
 
-    /* Toggle switch */
+    /* ===========================
+       Toggle Switch
+       =========================== */
     .switch {
       position: relative;
       display: inline-block;
@@ -591,7 +902,7 @@
       background: var(--border-strong);
       border-radius: 999px;
       cursor: pointer;
-      transition: background 0.15s;
+      transition: background 0.16s ease;
     }
     .slider::before {
       content: "";
@@ -600,60 +911,90 @@
       height: 16px;
       left: 3px;
       top: 3px;
-      background: #fff;
+      background: #ffffff;
       border-radius: 50%;
-      transition: transform 0.15s;
+      transition: transform 0.16s ease;
     }
-    .switch input:checked + .slider { background: var(--ok); }
+    .switch input:checked + .slider { background: var(--accent); }
     .switch input:checked + .slider::before { transform: translateX(18px); }
+    .switch input:focus-visible + .slider {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
 
+    /* ===========================
+       Cards, Forms & Table
+       =========================== */
     .card {
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 16px;
       margin-bottom: 14px;
+      box-shadow: var(--shadow-sm);
     }
     .card h3 {
-      margin: 0 0 12px;
-      font-size: 15px;
+      margin: 0 0 13px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 14.5px;
+      font-weight: 700;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      flex-wrap: wrap;
     }
+    .card-title-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-title-left .icon { color: var(--accent-text); }
 
     .form-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 14px;
+      gap: 13px;
     }
     .field {
       display: flex;
       flex-direction: column;
       gap: 5px;
+      min-width: 0;
     }
     .field label { font-size: 12px; font-weight: 600; color: var(--text); }
-    .field .hint { font-size: 11px; color: var(--text-muted); }
+    .field .hint { font-size: 11.5px; color: var(--text-muted); }
     .field input[type="text"],
     .field input[type="number"],
     .field select,
     .field textarea {
       width: 100%;
-      padding: 7px 10px;
-      border-radius: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border-strong);
       background: var(--bg-elev);
       color: var(--text);
       font-family: inherit;
       font-size: 13px;
+      outline: none;
+      transition: border-color 0.14s;
+    }
+    .field input[type="number"] {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
     }
     .field textarea {
-      min-height: 76px;
+      min-height: 78px;
       font-family: var(--mono);
       font-size: 12px;
       resize: vertical;
+      line-height: 1.5;
     }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      border-color: var(--accent);
+    }
+
     .check-row {
       display: flex;
       align-items: center;
@@ -661,10 +1002,18 @@
       gap: 12px;
       padding: 10px 12px;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       background: var(--bg-elev);
     }
+    .check-row .lbl { font-size: 13px; font-weight: 600; }
+    .check-row .hint { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
 
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg-elev);
+    }
     table {
       width: 100%;
       border-collapse: collapse;
@@ -672,46 +1021,19 @@
     }
     th, td {
       text-align: left;
-      padding: 9px 10px;
+      padding: 10px 12px;
       border-bottom: 1px solid var(--border);
+      vertical-align: middle;
     }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: var(--bg-hover); }
     th {
       font-size: 12px;
       color: var(--text-muted);
       font-weight: 600;
+      white-space: nowrap;
+      background: var(--bg-subtle);
     }
-    .mono { font-family: var(--mono); font-size: 12px; }
-    .table-wrap { overflow-x: auto; }
-
-    .banner {
-      padding: 10px 14px;
-      border-radius: 10px;
-      margin-bottom: 14px;
-      font-size: 13px;
-      display: none;
-    }
-    .banner.show { display: block; }
-    .banner.error { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger); }
-    .banner.info { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
-
-    .toast {
-      position: fixed;
-      right: 20px;
-      bottom: 20px;
-      padding: 10px 16px;
-      border-radius: 10px;
-      background: var(--bg-card);
-      border: 1px solid var(--border-strong);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
-      font-size: 13px;
-      font-weight: 600;
-      opacity: 0;
-      transform: translateY(8px);
-      pointer-events: none;
-      transition: opacity 0.2s, transform 0.2s;
-      z-index: 99;
-    }
-    .toast.show { opacity: 1; transform: translateY(0); }
 
     details.advanced {
       margin-top: 14px;
@@ -719,74 +1041,263 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 12px 14px;
+      box-shadow: var(--shadow-sm);
     }
     details.advanced summary {
       cursor: pointer;
       font-weight: 600;
       font-size: 13px;
       color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
     }
+    details.advanced[open] summary { color: var(--text); }
+
     .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       text-align: center;
       color: var(--text-muted);
-      padding: 28px 12px;
+      padding: 28px 14px;
       font-size: 13px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--bg-card);
+    }
+    td.empty {
+      display: table-cell;
+      border: 0;
+      background: transparent;
+      padding: 28px 12px;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      max-width: min(360px, calc(100vw - 32px));
+      padding: 10px 15px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-left: 3px solid var(--accent);
+      box-shadow: var(--shadow-md);
+      font-size: 13px;
+      font-weight: 550;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 99;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* ===========================
+       Responsive
+       =========================== */
+    @media (max-width: 1024px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 768px) {
+      .shell {
+        padding: 12px 12px 40px;
+      }
+      .header {
+        padding: 12px;
+      }
+      .actions {
+        width: 100%;
+      }
+      .actions button:not(.icon-only) {
+        flex: 1 1 auto;
+      }
+      .search-wrap {
+        max-width: none;
+        flex: 1 1 100%;
+      }
+      .source-grid,
+      .win-grid {
+        grid-template-columns: 1fr;
+      }
+      .source-card.open .tool-list {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
+      .kpi-value {
+        font-size: 20px;
+      }
+      .win-metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .toast {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        max-width: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
 <body>
   <div class="shell">
-    <div id="banner" class="banner"></div>
+    <div id="banner" class="banner" role="alert"></div>
 
-    <div class="header">
-      <div class="title-group">
-        <h1>
-          <span>按需工具箱与加速面板</span>
-          <span id="versionBadge" class="badge">v2.0.0</span>
-          <span id="dirtyBadge" class="badge warn" style="display:none;">有未保存改动</span>
-        </h1>
-        <div class="subtitle" id="scanSubtitle">正在连接 AstrBot 后端并扫描本地插件与 MCP…</div>
+    <header class="header">
+      <div class="brand-block">
+        <div class="brand-logo" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1.6"/>
+            <rect x="14" y="3" width="7" height="7" rx="1.6"/>
+            <rect x="3" y="14" width="7" height="7" rx="1.6"/>
+            <path d="M14 17.5h7"/>
+            <path d="M17.5 14v7"/>
+          </svg>
+        </div>
+        <div class="title-group">
+          <h1>
+            <span>按需工具箱与加速面板</span>
+            <span id="versionBadge" class="badge">v2.0.0</span>
+            <span id="dirtyBadge" class="badge warn" style="display:none;">有未保存改动</span>
+          </h1>
+          <div class="subtitle" id="scanSubtitle">正在连接 AstrBot 后端并扫描本地插件与 MCP…</div>
+        </div>
       </div>
       <div class="actions">
-        <button id="btnRescan" type="button">重新扫描插件</button>
+        <button id="btnTheme" type="button" class="icon-only" title="切换深色/浅色主题" aria-label="切换深色或浅色主题">
+          <svg id="themeIconSun" class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg id="themeIconMoon" class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/>
+          </svg>
+        </button>
+        <button id="btnRescan" type="button">
+          <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <path d="M21 3v6h-6"/>
+          </svg>
+          <span>重新扫描插件</span>
+        </button>
         <button id="btnResetSel" type="button" style="display:none;">撤销未保存</button>
-        <button id="btnSaveSel" class="primary" type="button">保存工具选择</button>
+        <button id="btnSaveSel" class="primary" type="button">
+          <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 6 9 17l-5-5"/>
+          </svg>
+          <span>保存工具选择</span>
+        </button>
       </div>
-    </div>
+    </header>
 
-    <div class="kpi-grid">
-      <div class="kpi">
-        <div class="kpi-label">工具瘦身估算（常驻 / 抽屉）</div>
+    <section class="kpi-grid">
+      <div class="kpi kpi-accent">
+        <div class="kpi-head">
+          <span class="kpi-label">工具瘦身估算（常驻 / 抽屉）</span>
+          <svg class="icon kpi-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3"/>
+            <path d="M3 10h18"/>
+            <path d="M10 15h4"/>
+          </svg>
+        </div>
         <div class="kpi-value" id="kpiTools">- / -</div>
         <div class="kpi-sub" id="kpiTokens">预计单轮节省 - Tokens</div>
       </div>
-      <div class="kpi">
-        <div class="kpi-label">本机已检测来源</div>
+      <div class="kpi kpi-info">
+        <div class="kpi-head">
+          <span class="kpi-label">本机已检测来源</span>
+          <svg class="icon kpi-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+            <polyline points="2 17 12 22 22 17"/>
+            <polyline points="2 12 12 17 22 12"/>
+          </svg>
+        </div>
         <div class="kpi-value" id="kpiSources">-</div>
         <div class="kpi-sub" id="kpiSourceDetail">插件 - · MCP -</div>
       </div>
-      <div class="kpi">
-        <div class="kpi-label">Schema 元校验缓存加速</div>
+      <div class="kpi kpi-ok">
+        <div class="kpi-head">
+          <span class="kpi-label">Schema 元校验缓存加速</span>
+          <svg class="icon kpi-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+        </div>
         <div class="kpi-value" id="kpiCache">-</div>
         <div class="kpi-sub" id="kpiCacheDetail">已跳过重复校验 - 次</div>
       </div>
-      <div class="kpi">
-        <div class="kpi-label">自动无感开新窗</div>
+      <div class="kpi kpi-amber">
+        <div class="kpi-head">
+          <span class="kpi-label">自动无感开新窗</span>
+          <svg class="icon kpi-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2.5"/>
+            <path d="M8 2v4M16 2v4M3 10h18"/>
+          </svg>
+        </div>
         <div class="kpi-value" id="kpiWindow">-</div>
         <div class="kpi-sub" id="kpiWindowDetail">监控活跃窗口 - 个</div>
       </div>
-    </div>
+    </section>
 
-    <div class="tabs">
-      <button class="tab active" data-tab="sources" type="button">插件与工具选择</button>
-      <button class="tab" data-tab="window" type="button">自动无感开新窗</button>
-      <button class="tab" data-tab="settings" type="button">全局设置与观测</button>
-    </div>
+    <nav class="tabs" aria-label="功能分区">
+      <button class="tab active" data-tab="sources" type="button">
+        <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+        </svg>
+        <span>插件与工具选择</span>
+      </button>
+      <button class="tab" data-tab="window" type="button">
+        <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2.5"/>
+          <path d="M3 10h18"/>
+          <path d="M12 13v4M10 15h4"/>
+        </svg>
+        <span>自动无感开新窗</span>
+      </button>
+      <button class="tab" data-tab="settings" type="button">
+        <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="6" x2="20" y2="6"/>
+          <line x1="4" y1="12" x2="20" y2="12"/>
+          <line x1="4" y1="18" x2="20" y2="18"/>
+          <circle cx="9" cy="6" r="2"/>
+          <circle cx="15" cy="12" r="2"/>
+          <circle cx="8" cy="18" r="2"/>
+        </svg>
+        <span>全局设置与观测</span>
+      </button>
+    </nav>
 
     <!-- Tab 1: Sources & Tools -->
     <section id="tab-sources" class="panel active">
       <div class="toolbar">
-        <input id="searchInput" class="search-box" type="text" placeholder="搜索插件名、MCP 服务名、工具名或功能说明…" />
+        <div class="search-wrap">
+          <svg class="icon search-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/>
+            <line x1="20" y1="20" x2="16.2" y2="16.2"/>
+          </svg>
+          <input id="searchInput" class="search-box" type="text" placeholder="搜索插件名、MCP 服务名、工具名或功能说明…" />
+        </div>
         <div class="pills" id="filterPills">
           <button class="pill active" data-filter="all" type="button">全部</button>
           <button class="pill" data-filter="with_tools" type="button">仅看含工具</button>
@@ -801,7 +1312,13 @@
       </div>
 
       <details class="advanced">
-        <summary>高级通配符微调（与上方点选实时联动）</summary>
+        <summary>
+          <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="16 18 22 12 16 6"/>
+            <polyline points="8 6 2 12 8 18"/>
+          </svg>
+          <span>高级通配符微调（与上方点选实时联动）</span>
+        </summary>
         <div class="form-grid" style="margin-top:12px;">
           <div class="field">
             <label for="advVisPatterns">单工具常驻规则（always_visible_patterns）</label>
@@ -821,27 +1338,33 @@
     <section id="tab-window" class="panel">
       <div class="card">
         <h3>
-          <span>自动无感开新窗策略</span>
+          <span class="card-title-left">
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2.5"/>
+              <path d="M3 10h18"/>
+            </svg>
+            <span>自动无感开新窗策略</span>
+          </span>
           <button id="btnSaveWindow" class="primary sm" type="button">保存开新窗配置</button>
         </h3>
         <div class="form-grid">
           <div class="check-row">
             <div>
-              <div style="font-weight:600;font-size:13px;">启用自动无感开新窗</div>
+              <div class="lbl">启用自动无感开新窗</div>
               <div class="hint">会话历史过胖或过久时自动开新窗并携带最近干净对话</div>
             </div>
             <label class="switch"><input id="winEnabled" type="checkbox" /><span class="slider"></span></label>
           </div>
           <div class="check-row">
             <div>
-              <div style="font-weight:600;font-size:13px;">启用硬上限强制切窗</div>
+              <div class="lbl">启用硬上限强制切窗</div>
               <div class="hint">超过软上限 × 倍数时无视空闲时长立即切窗</div>
             </div>
             <label class="switch"><input id="winHardLimit" type="checkbox" /><span class="slider"></span></label>
           </div>
           <div class="check-row">
             <div>
-              <div style="font-weight:600;font-size:13px;">切窗时提示用户</div>
+              <div class="lbl">切窗时提示用户</div>
               <div class="hint">默认静默无感切换；开启后会发一条简短提示</div>
             </div>
             <label class="switch"><input id="winNotify" type="checkbox" /><span class="slider"></span></label>
@@ -892,11 +1415,29 @@
 
       <div class="card">
         <h3>
-          <span>活跃会话窗口监测 <span id="winCountBadge" class="badge muted" style="margin-left:4px;">0</span></span>
-          <button id="btnRefreshWin" class="sm" type="button">刷新窗口数据</button>
+          <span class="card-title-left">
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12h4l3-7 4 14 3-7h4"/>
+            </svg>
+            <span>活跃会话窗口监测</span>
+            <span id="winCountBadge" class="badge muted">0</span>
+          </span>
+          <button id="btnRefreshWin" class="sm" type="button">
+            <svg class="icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <path d="M21 3v6h-6"/>
+            </svg>
+            <span>刷新窗口数据</span>
+          </button>
         </h3>
         <div class="win-toolbar">
-          <input id="winSearchInput" class="search-box" type="text" placeholder="搜索会话 ID、适配器名或窗口 ID…" />
+          <div class="search-wrap">
+            <svg class="icon search-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/>
+              <line x1="20" y1="20" x2="16.2" y2="16.2"/>
+            </svg>
+            <input id="winSearchInput" class="search-box" type="text" placeholder="搜索会话 ID、适配器名或窗口 ID…" />
+          </div>
           <div class="pills" id="winStatusPills">
             <button class="pill active" data-wstatus="all" type="button">全部状态</button>
             <button class="pill" data-wstatus="attention" type="button">仅看需关注</button>
@@ -914,34 +1455,44 @@
     <section id="tab-settings" class="panel">
       <div class="card">
         <h3>
-          <span>按需工具箱全局参数</span>
+          <span class="card-title-left">
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="6" x2="20" y2="6"/>
+              <line x1="4" y1="12" x2="20" y2="12"/>
+              <line x1="4" y1="18" x2="20" y2="18"/>
+              <circle cx="9" cy="6" r="2"/>
+              <circle cx="15" cy="12" r="2"/>
+              <circle cx="8" cy="18" r="2"/>
+            </svg>
+            <span>按需工具箱全局参数</span>
+          </span>
           <button id="btnSaveSettings" class="primary sm" type="button">保存全局设置</button>
         </h3>
         <div class="form-grid">
           <div class="check-row">
             <div>
-              <div style="font-weight:600;font-size:13px;">启用按需工具箱</div>
+              <div class="lbl">启用按需工具箱</div>
               <div class="hint">关闭后所有工具恢复全量常驻</div>
             </div>
             <label class="switch"><input id="tbEnabled" type="checkbox" /><span class="slider"></span></label>
           </div>
           <div class="check-row">
             <div>
-              <div style="font-weight:600;font-size:13px;">Schema 元校验缓存加速</div>
+              <div class="lbl">Schema 元校验缓存加速</div>
               <div class="hint">避免每轮重复校验数百个工具定义，显著提速</div>
             </div>
             <label class="switch"><input id="tbValCache" type="checkbox" /><span class="slider"></span></label>
           </div>
           <div class="check-row">
             <div>
-              <div style="font-weight:600;font-size:13px;">注入抽屉索引系统提示</div>
+              <div class="lbl">注入抽屉索引系统提示</div>
               <div class="hint">确定性无时间戳文案，保持前缀缓存命中</div>
             </div>
             <label class="switch"><input id="tbPromptHint" type="checkbox" /><span class="slider"></span></label>
           </div>
           <div class="check-row">
             <div>
-              <div style="font-weight:600;font-size:13px;">输出详细瘦身统计日志</div>
+              <div class="lbl">输出详细瘦身统计日志</div>
               <div class="hint">在后台日志打印每次瘦身节省的 Token 估算</div>
             </div>
             <label class="switch"><input id="tbLogDetails" type="checkbox" /><span class="slider"></span></label>
@@ -974,7 +1525,14 @@
       </div>
 
       <div class="card">
-        <h3><span>最近会话瘦身实测记录</span></h3>
+        <h3>
+          <span class="card-title-left">
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+            </svg>
+            <span>最近会话瘦身实测记录</span>
+          </span>
+        </h3>
         <div class="table-wrap">
           <table>
             <thead>
@@ -997,7 +1555,7 @@
     </section>
   </div>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
     (function () {
@@ -1024,7 +1582,23 @@
         dirty: false,
       };
 
+      const CHEVRON_SVG = '<svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>';
+
       const $ = (id) => document.getElementById(id);
+
+      function syncThemeIcons() {
+        const isLight = document.documentElement.getAttribute("data-theme") === "light";
+        const sun = $("themeIconSun");
+        const moon = $("themeIconMoon");
+        if (sun) sun.style.display = isLight ? "none" : "inline-block";
+        if (moon) moon.style.display = isLight ? "inline-block" : "none";
+      }
+
+      function applyTheme(theme) {
+        const t = theme === "light" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", t);
+        syncThemeIcons();
+      }
 
       function showToast(msg) {
         const el = $("toast");
@@ -1105,7 +1679,7 @@
       function setDirty(flag) {
         draft.dirty = !!flag;
         $("dirtyBadge").style.display = draft.dirty ? "inline-flex" : "none";
-        $("btnResetSel").style.display = draft.dirty ? "inline-block" : "none";
+        $("btnResetSel").style.display = draft.dirty ? "inline-flex" : "none";
       }
 
       function loadDraftFromServer(data) {
@@ -1204,7 +1778,7 @@
             ? "visible"
             : "auto";
         const typeMap = {
-          plugin: ["插件", "accent"],
+          plugin: ["插件", ""],
           mcp: ["MCP", "purple"],
           builtin: ["内置", "muted"],
           unknown: ["其他", "muted"],
@@ -1219,7 +1793,7 @@
           <div class="source-card ${isOpen ? "open" : ""}" data-source="${escapeHtml(s.source_id)}">
             <div class="source-head">
               <div class="source-info">
-                <div class="chevron">▶</div>
+                <div class="chevron">${CHEVRON_SVG}</div>
                 <div class="source-body">
                   <div class="source-title-row">
                     <div class="source-title" title="${escapeHtml(s.display_name)} (${escapeHtml(s.source_id)})">
@@ -1405,7 +1979,7 @@
         }
 
         const chatTag = r.chat_type === "private"
-          ? `<span class="badge accent">私聊</span>`
+          ? `<span class="badge">私聊</span>`
           : r.chat_type === "group"
             ? `<span class="badge purple">群聊</span>`
             : "";
@@ -1531,7 +2105,7 @@
               <details class="win-group" data-adapter-group="${escapeHtml(adp)}" ${isOpen ? "open" : ""}>
                 <summary>
                   <span class="win-group-title">
-                    <span class="badge accent">适配器</span>
+                    <span class="badge">适配器</span>
                     <span>${escapeHtml(adp)}</span>
                     <span class="badge muted">${list.length} 个会话</span>
                     ${attentionCnt > 0 ? `<span class="badge warn">${attentionCnt} 个需关注</span>` : ""}
@@ -1747,6 +2321,14 @@
       }
 
       function bindUI() {
+        const themeBtn = $("btnTheme");
+        if (themeBtn) {
+          themeBtn.addEventListener("click", () => {
+            const cur = document.documentElement.getAttribute("data-theme") || "dark";
+            applyTheme(cur === "dark" ? "light" : "dark");
+          });
+        }
+
         document.querySelectorAll(".tab").forEach((tab) => {
           tab.addEventListener("click", () => {
             document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
@@ -1806,6 +2388,7 @@
       }
 
       async function boot() {
+        syncThemeIcons();
         bindUI();
         bridge = window.AstrBotPluginView || window.AstrBotPluginPage;
         if (!bridge || typeof bridge.apiGet !== "function") {
@@ -1817,13 +2400,13 @@
           if (typeof bridge.getContext === "function") {
             const ctx = bridge.getContext();
             if (ctx && typeof ctx.isDark === "boolean") {
-              document.documentElement.setAttribute("data-theme", ctx.isDark ? "dark" : "light");
+              applyTheme(ctx.isDark ? "dark" : "light");
             }
           }
           if (typeof bridge.onContextChange === "function") {
             bridge.onContextChange((ctx) => {
               if (ctx && typeof ctx.isDark === "boolean") {
-                document.documentElement.setAttribute("data-theme", ctx.isDark ? "dark" : "light");
+                applyTheme(ctx.isDark ? "dark" : "light");
               }
             });
           }
