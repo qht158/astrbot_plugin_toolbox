@@ -69,6 +69,14 @@ def _get_star_registries(
         return [], {}
 
 
+def get_star_registries(
+    stars_override: list[Any] | None = None,
+    star_map_override: dict[str, Any] | None = None,
+) -> tuple[list[Any], dict[str, Any]]:
+    """公开版注册表读取入口，供调用方在循环外取一次、避免逐工具重复拷贝。"""
+    return _get_star_registries(stars_override, star_map_override)
+
+
 def _match_star_by_module(
     module_path: str, stars: list[Any], star_map: dict[str, Any]
 ) -> Any | None:
@@ -102,14 +110,41 @@ def resolve_tool_origin(
     stars: list[Any] | None = None,
     star_map: dict[str, Any] | None = None,
 ) -> tuple[str, str, str, str]:
-    """推断单个工具的归属，返回 (origin_type, origin_id, origin_name, origin_label)。"""
+    """推断单个工具的归属，返回 (origin_type, origin_id, origin_name, origin_label)。
+
+    v2.1.0 修复：AstrBot 的 ``FunctionToolManager.get_registered_tools()`` 返回的是
+    ``_PermissionGuardedTool`` 权限包装器，它不镜像 ``mcp_server_name``，导致 MCP 工具
+    被误判为 ``builtin:astrbot``。这里按以下顺序判定：
+
+    1. 框架给出的 ``resource_ref``（包装器会保留它，``source == 'mcp'`` 时 ``source_id`` 即服务名）
+    2. 工具自身的 ``mcp_server_name``
+    3. 包装器内部原始工具（``_wrapped``）上的 ``mcp_server_name``
+    4. 插件模块路径匹配（包装器未镜像时回退到内部工具）
+    5. ``resource_ref.source == 'plugin'`` 时按 ``plugin_id`` 匹配插件
+    6. ``astrbot.*`` 内置工具
+    """
+    ref = getattr(tool, "resource_ref", None)
+    ref_source = str(getattr(ref, "source", "") or "").strip().lower()
+    ref_id = str(getattr(ref, "source_id", "") or "").strip()
+    if ref_source == "mcp" and ref_id:
+        return "mcp", f"mcp:{ref_id}", ref_id, f"MCP · {ref_id}"
+
     mcp_srv = getattr(tool, "mcp_server_name", None)
     if isinstance(mcp_srv, str) and mcp_srv.strip():
         srv = mcp_srv.strip()
         return "mcp", f"mcp:{srv}", srv, f"MCP · {srv}"
 
+    wrapped = getattr(tool, "_wrapped", None)
+    if wrapped is not None and wrapped is not tool:
+        wrapped_mcp = getattr(wrapped, "mcp_server_name", None)
+        if isinstance(wrapped_mcp, str) and wrapped_mcp.strip():
+            srv = wrapped_mcp.strip()
+            return "mcp", f"mcp:{srv}", srv, f"MCP · {srv}"
+
     star_list, smap = _get_star_registries(stars, star_map)
     handler_mod = str(getattr(tool, "handler_module_path", "") or "").strip()
+    if not handler_mod and wrapped is not None and wrapped is not tool:
+        handler_mod = str(getattr(wrapped, "handler_module_path", "") or "").strip()
     cls_mod = str(getattr(type(tool), "__module__", "") or "").strip()
 
     for mod in (handler_mod, cls_mod):
@@ -121,6 +156,16 @@ def resolve_tool_origin(
                 if bool(getattr(star, "reserved", False)):
                     return "builtin", f"plugin:{pname}", pname, display
                 return "plugin", f"plugin:{pname}", pname, display
+
+    if ref_source == "plugin" and ref_id:
+        for star in star_list:
+            if str(getattr(star, "plugin_id", "") or "") == ref_id:
+                pname = str(getattr(star, "name", "") or "").strip()
+                if pname:
+                    display = str(getattr(star, "display_name", "") or "").strip() or pname
+                    if bool(getattr(star, "reserved", False)):
+                        return "builtin", f"plugin:{pname}", pname, display
+                    return "plugin", f"plugin:{pname}", pname, display
 
     for mod in (handler_mod, cls_mod):
         if mod.startswith("astrbot."):

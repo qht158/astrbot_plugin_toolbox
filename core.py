@@ -16,6 +16,15 @@ from typing import Any
 TOOLBOX_META_TOOL_NAMES = frozenset({"toolbox_search", "toolbox_call"})
 TOOLBOX_PROMPT_MARKER = "【按需工具箱】"
 
+# 框架在 OnLLMRequestEvent 钩子之后仍会按名字回查的工具，一旦被收进抽屉会让框架管道静默降级，
+# 因此无论用户配置了什么都必须常驻（优先级高于置顶与隐藏规则）。
+FRAMEWORK_CRITICAL_TOOL_NAMES = frozenset(
+    {
+        "send_message_to_user",
+        "astrbot_file_read_tool",
+    }
+)
+
 DEFAULT_CORE_PATTERNS: tuple[str, ...] = (
     "send_message_to_user",
     "astr_kb_search",
@@ -329,6 +338,8 @@ def explain_tool_visibility(
     """
     if tool.name in TOOLBOX_META_TOOL_NAMES:
         return True, "meta"
+    if tool.name in FRAMEWORK_CRITICAL_TOOL_NAMES:
+        return True, "framework"
     cfg = config or {}
     if not cfg.get("enabled", True):
         return True, "disabled"
@@ -394,14 +405,66 @@ def _param_names(parameters: dict[str, Any]) -> list[str]:
     return []
 
 
+def compact_parameters(parameters: Any) -> dict[str, Any]:
+    """把完整 JSON Schema 压成「参数名 + 类型 + 必填 + 简述」的精简版。
+
+    精简版足以让模型正确拼出调用参数，但体积通常只有完整 schema 的 1/5~1/3，
+    避免一次检索把数千 token 写进对话历史并在此后每一轮重复发送。
+    """
+    if not isinstance(parameters, dict):
+        return {"type": "object", "properties": {}}
+    props = parameters.get("properties")
+    compact_props: dict[str, Any] = {}
+    if isinstance(props, dict):
+        for key, meta in props.items():
+            if isinstance(meta, dict):
+                item: dict[str, Any] = {"type": meta.get("type", "any")}
+                desc = str(meta.get("description") or "")
+                if desc:
+                    item["description"] = desc[:80]
+                if isinstance(meta.get("enum"), list):
+                    item["enum"] = meta["enum"]
+                if "default" in meta:
+                    item["default"] = meta["default"]
+                items = meta.get("items")
+                if isinstance(items, dict):
+                    item["items"] = {"type": items.get("type", "any")}
+            else:
+                item = {"type": "any"}
+            compact_props[str(key)] = item
+    out: dict[str, Any] = {
+        "type": parameters.get("type", "object"),
+        "properties": compact_props,
+    }
+    required = parameters.get("required")
+    if isinstance(required, list) and required:
+        out["required"] = [str(r) for r in required]
+    return out
+
+
+def mask_umo(umo: str) -> str:
+    """把会话标识脱敏后用于日志：保留平台与消息类型，账号/群号只留末 4 位。"""
+    text = str(umo or "")
+    parts = text.split(":")
+    if len(parts) >= 3 and parts[-1]:
+        tail = parts[-1]
+        parts[-1] = ("*" * max(len(tail) - 4, 0)) + tail[-4:]
+    return ":".join(parts)
+
+
 def search_hidden_tools(
     hidden_tools: list[ToolMeta],
     *,
     query: str = "",
     category: str = "",
     limit: int = 10,
+    full_schema: bool = False,
 ) -> dict[str, Any]:
-    """检索抽屉工具；无查询词时返回分类索引，同时支持按插件/MCP 来源名匹配。"""
+    """检索抽屉工具；无查询词时返回分类索引，同时支持按插件/MCP 来源名匹配。
+
+    默认返回精简版参数 schema（``full_schema=False``），需要完整定义时传 ``full_schema=True``。
+    返回结构与旧版保持兼容：每条匹配仍带 ``parameters`` 字段，只是内容更紧凑。
+    """
     query_text = (query or "").strip()
     category_text = (category or "").strip()
     total_hidden = len(hidden_tools)
@@ -480,8 +543,8 @@ def search_hidden_tools(
     matches = []
     for _, _, tool in scored[: max(limit, 0)]:
         desc = tool.description or ""
-        if len(desc) > 240:
-            desc = desc[:240]
+        if len(desc) > 120:
+            desc = desc[:120]
         match_item: dict[str, Any] = {
             "name": tool.name,
             "category": tool.category,
@@ -489,7 +552,9 @@ def search_hidden_tools(
                 tool.category, CATEGORY_SPECS["other"]
             )["label"],
             "description": desc,
-            "parameters": tool.parameters,
+            "parameters": tool.parameters
+            if full_schema
+            else compact_parameters(tool.parameters),
         }
         if tool.origin_label:
             match_item["source"] = tool.origin_label
@@ -507,6 +572,7 @@ def search_hidden_tools(
         "total_hidden": total_hidden,
         "categories": categories,
         "matches": matches,
+        "schema_mode": "full" if full_schema else "compact",
     }
 
 
@@ -515,19 +581,19 @@ def build_toolbox_prompt_note(
     *,
     pinned_targets: list[str] | None = None,
 ) -> str:
-    """生成确定性（无时间戳/随机值）的按需工具箱系统提示。"""
+    """生成确定性（无时间戳/随机值）的按需工具箱系统提示。
+
+    v2.1.0 起文案不再包含抽屉数量与分类计数：这些数字会随插件动态挂载工具而逐轮变化，
+    一旦变化就会让整段系统提示词失效，破坏大模型的前缀缓存。分类名称来自固定的
+    ``CATEGORY_SPECS``，因此文案在任何会话、任何工具集下都逐字相同。
+    """
     if not hidden_tools:
         return ""
-    counts: dict[str, int] = {}
-    for tool in hidden_tools:
-        key = tool.category or "other"
-        counts[key] = counts.get(key, 0) + 1
-    summary = "、".join(
-        f"{CATEGORY_SPECS.get(key, CATEGORY_SPECS['other'])['label']}({counts[key]})"
-        for key in sorted(counts)
+    stable_labels = "、".join(
+        spec["label"] for key, spec in CATEGORY_SPECS.items() if key != "other"
     )
     lines = [
-        f"{TOOLBOX_PROMPT_MARKER}当前有 {len(hidden_tools)} 个低频扩展工具已收纳进抽屉：{summary}。",
+        f"{TOOLBOX_PROMPT_MARKER}本会话有低频扩展工具收纳在抽屉中（分类：{stable_labels}）。",
         "日常闲聊无需调用工具；当用户请求需要上述扩展能力时，先调用 toolbox_search（可传 query 或 category）查找工具名与参数，再在同一轮调用 toolbox_call（传 name 和 arguments）直接执行。",
     ]
     if pinned_targets:

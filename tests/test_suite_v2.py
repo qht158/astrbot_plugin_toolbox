@@ -292,7 +292,7 @@ class TestPluginIntegrationAndAssets(unittest.TestCase):
         self.assertIn("max_events", schema["auto_new_window"]["items"])
 
         meta_text = (PLUGIN_DIR / "metadata.yaml").read_text(encoding="utf-8")
-        self.assertIn("version: 2.0.2", meta_text)
+        self.assertIn("version: 2.1.0", meta_text)
         self.assertIn("author: qht158", meta_text)
         self.assertIn("name: dashboard", meta_text)
         self.assertIn("target: plugin_page", meta_text)

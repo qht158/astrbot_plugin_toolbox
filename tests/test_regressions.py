@@ -205,6 +205,20 @@ class TestInvalidCategorySearch(unittest.TestCase):
         self.assertEqual([m["name"] for m in valid["matches"]], ["git_status"])
 
 
+@unittest.skipUnless((PLUGIN_DIR / "data" / "t2i_templates").is_dir(), "t2i_templates not bundled")
+class TestWindowScopeAndTemplates(unittest.TestCase):
+    def test_t2i_templates_sanitize_marked_output(self):
+        for name in (
+            "base.html",
+            "astrbot_powershell.html",
+            "astrbot_vitepress.html",
+        ):
+            text = (PLUGIN_DIR / "data" / "t2i_templates" / name).read_text(encoding="utf-8")
+            self.assertIn("function sanitizeRenderedHtml", text, name)
+            self.assertIn("sanitizeRenderedHtml(marked.parse(source))", text, name)
+            self.assertNotIn("contentElement.innerHTML = marked.parse(source);", text, name)
+            self.assertIn('name.startsWith("on")', text, name)
+
 
 @unittest.skipIf(plugin_main is None, "AstrBot runtime not on PYTHONPATH")
 class TestPluginStateConsistency(unittest.TestCase):

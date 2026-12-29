@@ -113,7 +113,7 @@
   },
   "max_search_results": {
     "description": "toolbox_search 单次最多返回工具数",
-    "hint": "限制模型单次检索返回的工具数量，防止结果过大反增 Token。",
+    "hint": "限制模型单次检索返回的工具数量，防止结果过大反增 Token。v2.1.0 起默认返回精简版参数 schema（仅参数名、类型、必填与简述），模型需要完整定义时会自行传 full_schema=true。",
     "type": "int",
     "default": 10,
     "slider": {
@@ -128,7 +128,7 @@
   },
   "inject_prompt_hint": {
     "description": "在系统提示词中注入抽屉索引说明",
-    "hint": "注入固定无时间戳说明，不影响前缀缓存复用；关闭则完全依赖模型自行发现抽屉工具。",
+    "hint": "注入固定无时间戳、无动态计数的说明，不影响前缀缓存复用；关闭则完全依赖模型自行发现抽屉工具。",
     "type": "bool",
     "default": true,
     "collapsed": true,
@@ -185,8 +185,8 @@
         }
       },
       "max_events": {
-        "description": "软触发：单窗口最大事件数",
-        "hint": "达到此数量且满足最小空闲时长时触发无感换窗（默认 600）。",
+        "description": "软触发：单窗口最大消息数",
+        "hint": "达到此数量且满足最小空闲时长时触发无感换窗（默认 600）。v2.1.0 起只统计真实对话消息（message.appended），不再把框架内部的 turn.started / turn.finished / context.rebased 计入，因此实际触发比旧版更晚。",
         "type": "int",
         "default": 600,
         "slider": {
@@ -200,7 +200,7 @@
       },
       "max_size_mb": {
         "description": "软触发：单窗口最大体积（MB）",
-        "hint": "达到此体积且满足最小空闲时长时触发无感换窗（默认 4.0 MB）。",
+        "hint": "达到此体积且满足最小空闲时长时触发无感换窗（默认 4.0 MB）。v2.1.0 起只统计真实对话消息的体积，不再包含上下文压缩快照。",
         "type": "float",
         "default": 4.0,
         "slider": {
@@ -304,7 +304,17 @@
       },
       "debug_log": {
         "description": "输出自动换窗调试日志",
-        "hint": "输出详细的窗口统计与触发判定日志，仅排障时开启。",
+        "hint": "输出详细的窗口统计与触发判定日志（会话标识已脱敏），仅排障时开启。",
+        "type": "bool",
+        "default": false,
+        "collapsed": true,
+        "condition": {
+          "enabled": true
+        }
+      },
+      "allow_empty_rollover": {
+        "description": "允许在没有可携带对话时仍然换窗",
+        "hint": "默认关闭：提取不到干净的最近对话时放弃本次换窗，避免新窗口空白导致上下文全丢。开启后即使没有可携带内容也会切到空窗口。",
         "type": "bool",
         "default": false,
         "collapsed": true,

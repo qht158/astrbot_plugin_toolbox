@@ -1379,7 +1379,7 @@
             </select>
           </div>
           <div class="field">
-            <label for="winMaxEvents">软阈值：最大事件数</label>
+            <label for="winMaxEvents">软阈值：最大消息数</label>
             <input id="winMaxEvents" type="number" min="0" step="50" />
           </div>
           <div class="field">
@@ -1672,6 +1672,8 @@
           default: "默认抽屉",
           pin: "会话置顶",
           disabled: "工具箱已关",
+          framework: "框架必需",
+          meta: "工具箱入口",
         };
         return map[reason] || reason;
       }
@@ -2007,7 +2009,7 @@
             </div>
             <div class="win-metrics">
               <div class="win-metric">
-                <div class="win-metric-k">事件数</div>
+                <div class="win-metric-k">消息数</div>
                 <div class="win-metric-v">${r.event_count}</div>
               </div>
               <div class="win-metric">

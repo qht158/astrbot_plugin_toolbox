@@ -36,6 +36,7 @@ try:
         explain_tool_visibility,
         get_validation_cache_stats,
         install_tool_schema_validation_cache,
+        mask_umo,
         parse_pattern_list,
         parse_tool_arguments,
         partition_tools,
@@ -47,6 +48,7 @@ try:
     from .discovery import (
         SourceRecord,
         discover_local_sources,
+        get_star_registries,
         sync_dynamic_schema_options,
         tool_to_meta,
     )
@@ -74,6 +76,7 @@ except ImportError:  # pragma: no cover - 兼容顶层模块加载
         explain_tool_visibility,
         get_validation_cache_stats,
         install_tool_schema_validation_cache,
+        mask_umo,
         parse_pattern_list,
         parse_tool_arguments,
         partition_tools,
@@ -85,6 +88,7 @@ except ImportError:  # pragma: no cover - 兼容顶层模块加载
     from discovery import (  # type: ignore[no-redef]
         SourceRecord,
         discover_local_sources,
+        get_star_registries,
         sync_dynamic_schema_options,
         tool_to_meta,
     )
@@ -143,8 +147,13 @@ def _save_plugin_config(cfg: Any) -> bool:
 
 
 async def _read_web_request_json() -> dict[str, Any]:
-    """从 AstrBot v4 或 Quart 兼容层读取 POST JSON 请求体。"""
+    """从 AstrBot 官方插件 Web 通道、v4 兼容层或 Quart 兼容层读取 POST JSON 请求体。
+
+    v2.1.0：优先使用官方的 ``astrbot.api.web.request``；三条路径都不可用时抛错，
+    不再静默返回空字典（那会让「保存」看起来成功但实际什么都没改）。
+    """
     for mod_path, attr in (
+        ("astrbot.api.web", "request"),
         ("astrbot.dashboard.plugin_request", "request"),
         ("quart", "request"),
     ):
@@ -165,7 +174,7 @@ async def _read_web_request_json() -> dict[str, Any]:
                     return data
         except Exception:
             continue
-    return {}
+    raise RuntimeError("无法读取请求体：未找到可用的插件 Web 请求上下文")
 
 
 def _text_result(text: str) -> mcp.types.CallToolResult:
@@ -209,11 +218,17 @@ class ToolboxSearchTool(FunctionTool):
         except (TypeError, ValueError):
             limit = default_limit
         limit = max(1, min(limit, 30))
+        full_schema = bool(kwargs.get("full_schema") or False)
         result = search_hidden_tools(
-            hidden_tools, query=query, category=category, limit=limit
+            hidden_tools,
+            query=query,
+            category=category,
+            limit=limit,
+            full_schema=full_schema,
         )
         result["hint"] = (
-            "找到目标工具后，请调用 toolbox_call(name=工具名, arguments={参数}) 直接执行。"
+            "找到目标工具后，请调用 toolbox_call(name=工具名, arguments={参数}) 直接执行；"
+            "参数不确定时可用 toolbox_search(full_schema=true) 取完整定义。"
             if result["matches"]
             else "可换用更宽泛的关键词，或不传 query/category 查看全部分类索引。"
         )
@@ -290,7 +305,7 @@ def _make_search_tool(
         description=(
             "【按需工具箱】检索已收纳的低频扩展工具。不传参数返回分类索引；"
             "传 query（工具名、插件/MCP 名称或中英文关键词）或 category（分类名）"
-            "返回匹配工具的名称、说明与完整参数 schema。"
+            "返回匹配工具的名称、说明与参数 schema（默认精简版，full_schema=true 返回完整定义）。"
         ),
         parameters={
             "type": "object",
@@ -307,6 +322,11 @@ def _make_search_tool(
                     "type": "integer",
                     "description": "最多返回条数，默认 10",
                     "default": 10,
+                },
+                "full_schema": {
+                    "type": "boolean",
+                    "description": "是否返回完整参数 schema，默认 false（精简版）",
+                    "default": False,
                 },
             },
         },
@@ -363,7 +383,7 @@ def _optional_filter_hook(attr_name: str):
     PLUGIN_NAME,
     "qht158",
     "按需工具箱与加速套件：自动扫描插件/MCP、可视化勾选常驻工具、Schema 元校验缓存与自动无感开新窗",
-    "2.0.2",
+    "2.1.0",
 )
 class ToolboxPlugin(Star):
     """集按需工具瘦身、自动插件/MCP 发现、独立可视化面板与自动无感开新窗于一体。"""
@@ -384,6 +404,11 @@ class ToolboxPlugin(Star):
         self._window_locks_guard = asyncio.Lock()
         self.last_rollover: dict[str, dict[str, Any]] = {}
         self.total_rollovers: int = 0
+        # 只读窗口统计的短缓存：避免短时间内重复扫 payload
+        self._stats_cache: dict[tuple[str, str], tuple[float, Any]] = {}
+        self._stats_cache_ttl: float = 30.0
+        self._windows_cache: tuple[float, list[ConversationStats]] | None = None
+        self._windows_cache_ttl: float = 5.0
 
         # Schema 元校验缓存加速
         self._validation_cache_enabled = bool(
@@ -490,7 +515,30 @@ class ToolboxPlugin(Star):
         self, cid: str
     ) -> tuple[ConversationStats | None, str | None]:
         db_path = resolve_db_path(self.context.conversation_manager)
-        return await asyncio.to_thread(query_conversation_stats_sync, db_path, cid)
+        wcfg = self._get_window_cfg()
+        min_events = self._min_events_for_bytes(wcfg)
+        cache_key = (db_path, cid)
+        cached = self._stats_cache.get(cache_key)
+        now = time.monotonic()
+        if cached is not None and now - cached[0] <= self._stats_cache_ttl:
+            return cached[1]
+        result = await asyncio.to_thread(
+            query_conversation_stats_sync, db_path, cid, min_events
+        )
+        if result[0] is not None:
+            self._stats_cache[cache_key] = (now, result)
+            if len(self._stats_cache) > 256:
+                for key in list(self._stats_cache.keys())[:64]:
+                    self._stats_cache.pop(key, None)
+        return result
+
+    @staticmethod
+    def _min_events_for_bytes(wcfg: dict[str, Any]) -> int:
+        """事件数低于软阈值的 5% 时跳过 payload 体积扫描，降低每条消息的读盘量。"""
+        max_events = _cfg_int(wcfg, "max_events", 600)
+        if max_events <= 0:
+            return 0
+        return max(1, int(max_events * 0.05))
 
     async def _load_carried_turns(self, umo: str, cid: str) -> list[dict[str, str]]:
         conv = await self.context.conversation_manager.get_conversation(umo, cid)
@@ -519,7 +567,21 @@ class ToolboxPlugin(Star):
         platform_id: str | None,
         reason: str,
     ) -> tuple[str, int]:
+        """执行切窗；返回 (新窗口 id, 携带消息数)。
+
+        v2.1.0：若提取不到可携带的干净对话且未开启 ``allow_empty_rollover``，
+        则放弃本次切窗并返回原窗口 id（调用方据此识别「已跳过」），
+        避免静默创建一个空白窗口导致上下文全丢。
+        """
         carried = await self._load_carried_turns(umo, cid)
+        wcfg = self._get_window_cfg()
+        if not carried and not bool(wcfg.get("allow_empty_rollover", False)):
+            logger.warning(
+                "[AutoNewWindow] 会话 %s 未提取到可携带的干净对话，放弃本次切窗（原因=%s）",
+                mask_umo(umo),
+                reason,
+            )
+            return cid, 0
         new_cid = await self.context.conversation_manager.new_conversation(
             umo,
             platform_id=platform_id,
@@ -539,8 +601,8 @@ class ToolboxPlugin(Star):
         self.total_rollovers += 1
         logger.info(
             "[AutoNewWindow] 会话 %s 已切换新窗口：%s -> %s，原因=%s，"
-            "原事件数=%d，原体积=%.2f MB，携带消息=%d 条",
-            umo,
+            "原消息数=%d，原体积=%.2f MB，携带消息=%d 条",
+            mask_umo(umo),
             cid[:8],
             new_cid[:8],
             reason,
@@ -582,8 +644,8 @@ class ToolboxPlugin(Star):
                 should, reason = evaluate_rollover(stats, wcfg)
                 if wcfg.get("debug_log", False):
                     logger.debug(
-                        "[AutoNewWindow] umo=%s cid=%s events=%d bytes=%d idle=%.1fm -> %s (%s)",
-                        umo,
+                        "[AutoNewWindow] umo=%s cid=%s messages=%d bytes=%d idle=%.1fm -> %s (%s)",
+                        mask_umo(umo),
                         cid[:8],
                         stats.event_count,
                         stats.total_bytes,
@@ -593,9 +655,11 @@ class ToolboxPlugin(Star):
                     )
                 if not should:
                     return
-                _, carried_count = await self._do_rollover(
+                new_cid, carried_count = await self._do_rollover(
                     umo, cid, stats, platform_id, reason
                 )
+                if new_cid == cid:
+                    return
                 if wcfg.get("notify_user", False):
                     try:
                         await event.send(
@@ -630,7 +694,9 @@ class ToolboxPlugin(Star):
             raw_tools = [
                 t for t in tool_set.tools if t.name not in TOOLBOX_META_TOOL_NAMES
             ]
-            metas = [tool_to_meta(t) for t in raw_tools]
+            # 注册表只取一次：旧实现对每个工具都完整拷贝一份 star_registry / star_map
+            stars, smap = get_star_registries()
+            metas = [tool_to_meta(t, stars=stars, star_map=smap) for t in raw_tools]
 
             # 记录动态挂载的工具（例如 on_llm_request 才动态注入的插件工具）
             discovered_new = False
@@ -702,7 +768,8 @@ class ToolboxPlugin(Star):
 
             total_bytes = sum(m.bytes_size for m in metas)
             visible_bytes = sum(m.bytes_size for m in visible_metas) + sum(
-                tool_to_meta(t).bytes_size for t in (search_tool, call_tool)
+                tool_to_meta(t, stars=stars, star_map=smap).bytes_size
+                for t in (search_tool, call_tool)
             )
             saved_bytes = max(total_bytes - visible_bytes, 0)
             self._last_hidden[umo] = hidden_metas
@@ -724,7 +791,7 @@ class ToolboxPlugin(Star):
                 logger.info(
                     "[Toolbox] 会话 %s 工具瘦身：%d → 常驻 %d + 抽屉 %d，"
                     "schema %.1f KB → %.1f KB（省 ~%d tokens）",
-                    umo,
+                    mask_umo(umo),
                     len(metas),
                     len(visible_tools) + 2,
                     len(hidden_metas),
@@ -923,7 +990,7 @@ class ToolboxPlugin(Star):
             )
 
         return {
-            "version": "2.0.2",
+            "version": "2.1.0",
             "last_scan_time": self._last_scan_time,
             "summary": {
                 "total_sources": len(serialized_sources),
@@ -976,6 +1043,8 @@ class ToolboxPlugin(Star):
         """更新插件/MCP 整组选择与单工具常驻/隐藏覆盖并持久化。"""
         if not isinstance(payload, dict):
             raise ValueError("请求体必须是 JSON 对象")
+        if not payload:
+            raise ValueError("请求体为空，未收到任何需要保存的字段")
 
         if "always_visible_sources" in payload:
             self.config["always_visible_sources"] = parse_pattern_list(
@@ -1000,6 +1069,8 @@ class ToolboxPlugin(Star):
         """更新工具箱全局配置与自动开新窗配置并持久化。"""
         if not isinstance(payload, dict):
             raise ValueError("请求体必须是 JSON 对象")
+        if not payload:
+            raise ValueError("请求体为空，未收到任何需要保存的字段")
 
         tb = payload.get("toolbox")
         if isinstance(tb, dict):
@@ -1058,6 +1129,8 @@ class ToolboxPlugin(Star):
                 current["notify_user"] = bool(win["notify_user"])
             if "debug_log" in win:
                 current["debug_log"] = bool(win["debug_log"])
+            if "allow_empty_rollover" in win:
+                current["allow_empty_rollover"] = bool(win["allow_empty_rollover"])
             self.config["auto_new_window"] = current
 
         _save_plugin_config(self.config)
@@ -1069,8 +1142,17 @@ class ToolboxPlugin(Star):
             conv_mgr = getattr(self.context, "conversation_manager", None)
             if conv_mgr is None:
                 return []
+            now = time.monotonic()
+            cached = self._windows_cache
+            if cached is not None and now - cached[0] <= self._windows_cache_ttl:
+                return list(cached[1])
             db_path = resolve_db_path(conv_mgr)
-            return await asyncio.to_thread(list_recent_conversations_sync, db_path, 80)
+            min_events = self._min_events_for_bytes(self._get_window_cfg())
+            windows = await asyncio.to_thread(
+                list_recent_conversations_sync, db_path, 80, min_events
+            )
+            self._windows_cache = (now, list(windows))
+            return windows
         except Exception as exc:
             logger.debug("[Toolbox] 读取活跃会话窗口列表失败: %s", exc)
             return []
@@ -1128,6 +1210,11 @@ class ToolboxPlugin(Star):
                 new_cid, carried = await self._do_rollover(
                     umo, cid, stats, platform_id, "dashboard_manual"
                 )
+            if new_cid == cid:
+                return {
+                    "status": "error",
+                    "message": "未提取到可携带的干净对话，已放弃切窗（可在设置中允许空窗切换）",
+                }
             windows = await self._list_live_windows()
             return {
                 "status": "ok",
@@ -1276,11 +1363,29 @@ class ToolboxPlugin(Star):
             f"📂 {label}（{len(names)} 个）：\n" + (", ".join(names) if names else "无")
         )
 
+    def _deny_group_non_admin(self, event: AstrMessageEvent) -> str | None:
+        """群聊会话状态是整群共享的，只允许管理员修改；私聊不限制。"""
+        try:
+            if event.is_private_chat():
+                return None
+        except Exception:
+            return None
+        try:
+            if event.is_admin():
+                return None
+        except Exception:
+            return "无法校验管理员身份，已拒绝修改会话状态。"
+        return "群聊中仅管理员可修改工具箱会话状态。"
+
     @tools_group.command("pin")
     async def tools_pin(
         self, event: AstrMessageEvent, target: str, minutes: int | None = None
     ) -> AsyncGenerator[Any, None]:
         """临时把某分类、插件/MCP（如 plugin:xxx）或工具钉回桌面"""
+        denied = self._deny_group_non_admin(event)
+        if denied:
+            yield event.plain_result(denied)
+            return
         umo = event.unified_msg_origin
         if minutes is None:
             minutes = _cfg_int(self.config, "default_pin_ttl_minutes", 60)
@@ -1307,6 +1412,10 @@ class ToolboxPlugin(Star):
     @tools_group.command("full")
     async def tools_full(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """当前会话切换为全量工具模式"""
+        denied = self._deny_group_non_admin(event)
+        if denied:
+            yield event.plain_result(denied)
+            return
         self.pin_store.set_full_mode(event.unified_msg_origin, True)
         self._reset_session_view(event.unified_msg_origin)
         yield event.plain_result("🗃 当前会话已切换为全量工具模式（发送 /tools slim 切回精简）。")
@@ -1314,6 +1423,10 @@ class ToolboxPlugin(Star):
     @tools_group.command("slim")
     async def tools_slim(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """当前会话切回按需精简模式"""
+        denied = self._deny_group_non_admin(event)
+        if denied:
+            yield event.plain_result(denied)
+            return
         self.pin_store.set_full_mode(event.unified_msg_origin, False)
         self._reset_session_view(event.unified_msg_origin)
         yield event.plain_result("🧰 当前会话已切回按需精简模式。")
@@ -1388,6 +1501,11 @@ class ToolboxPlugin(Star):
                 new_cid, carried_count = await self._do_rollover(
                     umo, cid, stats, platform_id, "manual"
                 )
+            if new_cid == cid:
+                yield event.plain_result(
+                    "ℹ️ 未提取到可携带的干净对话，已放弃切窗（避免上下文全丢）。"
+                )
+                return
             yield event.plain_result(
                 f"✅ 已立即切换新窗口：{cid[:8]} → {new_cid[:8]}\n"
                 f"保留人设：{stats.persona_id or '默认'}，携带最近 {carried_count} 条干净对话。"
@@ -1410,7 +1528,7 @@ class ToolboxPlugin(Star):
                 lines.extend(
                     [
                         f"当前窗口：{cid[:8]}",
-                        f"事件数：{stats.event_count}",
+                        f"消息数：{stats.event_count}",
                         f"体积：{stats.total_bytes / (1024 * 1024):.2f} MB",
                         f"存活：{stats.age_days:.2f} 天",
                         f"空闲：{stats.idle_minutes:.1f} 分钟",
@@ -1419,7 +1537,7 @@ class ToolboxPlugin(Star):
                     ]
                 )
         lines.append(
-            "软阈值：事件 ≥ %s 或 体积 ≥ %s MB 或 存活 ≥ %s 天，且空闲 ≥ %s 分钟"
+            "软阈值：消息数 ≥ %s 或 体积 ≥ %s MB 或 存活 ≥ %s 天，且空闲 ≥ %s 分钟"
             % (
                 wcfg.get("max_events", 600),
                 wcfg.get("max_size_mb", 4.0),

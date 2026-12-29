@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from dataclasses import dataclass
@@ -14,6 +15,9 @@ try:
     from .core import parse_umo_list
 except ImportError:  # pragma: no cover - 顶层直接导入兼容
     from core import parse_umo_list  # type: ignore[no-redef]
+
+# AstrBot v4 事件日志中真正代表「一条对话消息」的事件类型
+MESSAGE_EVENT_TYPE = "message.appended"
 
 DEFAULT_WINDOW_CONFIG: dict[str, Any] = {
     "enabled": True,
@@ -29,6 +33,7 @@ DEFAULT_WINDOW_CONFIG: dict[str, Any] = {
     "max_chars_per_carried_msg": 1200,
     "notify_user": False,
     "debug_log": False,
+    "allow_empty_rollover": False,
 }
 
 
@@ -284,14 +289,115 @@ def _detect_umo_column(conn: sqlite3.Connection) -> str | None:
     return None
 
 
+def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?",
+            (name,),
+        ).fetchone()
+    except sqlite3.Error:
+        return False
+    return row is not None
+
+
+def _column_exists(conn: sqlite3.Connection, table: str, column: str) -> bool:
+    try:
+        cols = {str(r[1]) for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    except sqlite3.Error:
+        return False
+    return column in cols
+
+
+def _event_type_clause(conn: sqlite3.Connection, alias: str = "") -> str:
+    """只统计真实消息事件（message.appended）。
+
+    AstrBot v4 的 conversation_events 是事件日志，一轮对话至少写入 turn.started /
+    message.appended / turn.finished 四行，上下文压缩还会写入整段快照的 context.rebased。
+    把它们全部计入「事件数/体积」会让阈值提前触发，因此这里按 type 过滤；
+    旧库没有 type 列时保持原有全量口径，避免升级后统计突变。
+    """
+    prefix = f"{alias}." if alias else ""
+    if _column_exists(conn, "conversation_events", "type"):
+        return f" AND {prefix}type = '{MESSAGE_EVENT_TYPE}'"
+    return ""
+
+
+def _json_scalar(value: Any) -> str:
+    """从 preferences.value（JSON 文本或已解码对象）里取出标量字符串。"""
+    if isinstance(value, dict):
+        return str(value.get("conversation_id") or "")
+    if isinstance(value, (int, float)):
+        return str(value)
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return text
+    if isinstance(data, str):
+        return data
+    if isinstance(data, dict):
+        return str(data.get("conversation_id") or "")
+    return text
+
+
+def _read_selected_conversations(conn: sqlite3.Connection) -> dict[str, str]:
+    """读取会话当前真实选中的窗口（preferences: scope='umo', key='sel_conv_id'）。"""
+    if not _table_exists(conn, "preferences"):
+        return {}
+    try:
+        rows = conn.execute(
+            "SELECT scope_id, value FROM preferences "
+            "WHERE scope = 'umo' AND key = 'sel_conv_id'"
+        ).fetchall()
+    except sqlite3.Error:
+        return {}
+    out: dict[str, str] = {}
+    for scope_id, value in rows:
+        cid = _json_scalar(value)
+        if scope_id and cid:
+            out[str(scope_id)] = cid
+    return out
+
+
+def _read_subagent_conversations(conn: sqlite3.Connection) -> set[tuple[str, str]]:
+    """读取注册给子代理的会话（框架用 main_conversation_filter 排除的那批）。"""
+    if not _table_exists(conn, "preferences"):
+        return set()
+    try:
+        rows = conn.execute(
+            "SELECT scope_id, value FROM preferences WHERE scope = 'subagent_session'"
+        ).fetchall()
+    except sqlite3.Error:
+        return set()
+    out: set[tuple[str, str]] = set()
+    for scope_id, value in rows:
+        cid = _json_scalar(value)
+        if scope_id and cid:
+            out.add((str(scope_id), cid))
+    return out
+
+
 def query_conversation_stats_sync(
-    db_path: str, cid: str
+    db_path: str, cid: str, min_events_for_bytes: int = 0
 ) -> tuple[ConversationStats | None, str | None]:
-    """以只读 URI 查询单个会话元数据与事件统计，返回 (stats, platform_id)。"""
+    """以只读 URI 查询单个会话元数据与事件统计，返回 (stats, platform_id)。
+
+    v2.1.0 改动：
+    - 只统计真实消息事件（``message.appended``），不再把 turn.started / turn.finished /
+      context.rebased 计入事件数与体积；
+    - 先做廉价的 COUNT，只有事件数达到 ``min_events_for_bytes`` 才去扫 payload 求体积；
+    - 任何 ``sqlite3.Error``（锁库、缺列、表不存在）都安全降级为 ``(None, None)``，
+      不再向调用方抛异常。
+    """
     if not db_path or not os.path.exists(db_path):
         return None, None
     uri = Path(db_path).resolve().as_uri() + "?mode=ro"
-    conn = sqlite3.connect(uri, uri=True, timeout=2)
+    try:
+        conn = sqlite3.connect(uri, uri=True, timeout=2)
+    except sqlite3.Error:
+        return None, None
     try:
         umo_col = _detect_umo_column(conn)
         umo_expr = umo_col if umo_col else "''"
@@ -303,11 +409,25 @@ def query_conversation_stats_sync(
         if not row:
             return None, None
         ref_id, created_raw, updated_raw, persona_id, platform_id, umo_val = row
-        event_count, total_bytes = conn.execute(
-            "SELECT COUNT(*), COALESCE(SUM(LENGTH(CAST(payload AS BLOB))), 0) "
-            "FROM conversation_events WHERE conversation_ref = ?",
-            (ref_id,),
-        ).fetchone()
+        type_clause = _event_type_clause(conn)
+        event_count = int(
+            conn.execute(
+                "SELECT COUNT(*) FROM conversation_events "
+                f"WHERE conversation_ref = ?{type_clause}",
+                (ref_id,),
+            ).fetchone()[0]
+            or 0
+        )
+        total_bytes = 0
+        if min_events_for_bytes <= 0 or event_count >= int(min_events_for_bytes):
+            total_bytes = int(
+                conn.execute(
+                    "SELECT COALESCE(SUM(LENGTH(CAST(payload AS BLOB))), 0) "
+                    f"FROM conversation_events WHERE conversation_ref = ?{type_clause}",
+                    (ref_id,),
+                ).fetchone()[0]
+                or 0
+            )
 
         now = datetime.now(timezone.utc)
         created_at = parse_utc(created_raw)
@@ -325,8 +445,8 @@ def query_conversation_stats_sync(
         return (
             ConversationStats(
                 conversation_id=cid,
-                event_count=int(event_count or 0),
-                total_bytes=int(total_bytes or 0),
+                event_count=event_count,
+                total_bytes=total_bytes,
                 age_days=age_days,
                 idle_minutes=idle_minutes,
                 persona_id=persona_id or None,
@@ -335,52 +455,128 @@ def query_conversation_stats_sync(
             ),
             platform_id or None,
         )
+    except sqlite3.Error:
+        return None, None
     finally:
         conn.close()
 
 
 def list_recent_conversations_sync(
-    db_path: str, limit: int = 25
+    db_path: str, limit: int = 25, min_events_for_bytes: int = 0
 ) -> list[ConversationStats]:
-    """只读查询每个会话（umo / user_id）最近更新的当前窗口统计，供可视化面板展示。"""
+    """只读查询每个会话当前窗口的统计，供可视化面板展示。
+
+    v2.1.0 改动：
+    - 「当前窗口」优先读 ``preferences(scope='umo', key='sel_conv_id')``，与框架真实选中的
+      窗口以及面板「立即切窗」的对象严格一致；读不到时才回退到 ``MAX(id)``；
+    - 排除注册给子代理的会话（框架 ``main_conversation_filter()`` 的同一口径）；
+    - 事件数与体积只统计 ``message.appended``；
+    - 先 GROUP BY 数行数，只有达到 ``min_events_for_bytes`` 的窗口才去扫 payload 求体积；
+    - 任何 ``sqlite3.Error`` 安全降级为空列表。
+    """
     if not db_path or not os.path.exists(db_path):
         return []
     uri = Path(db_path).resolve().as_uri() + "?mode=ro"
-    conn = sqlite3.connect(uri, uri=True, timeout=2)
+    try:
+        conn = sqlite3.connect(uri, uri=True, timeout=2)
+    except sqlite3.Error:
+        return []
     try:
         umo_col = _detect_umo_column(conn)
         if not umo_col:
             return []
+        limit = max(1, min(int(limit), 100))
         rows = conn.execute(
             f"""
             SELECT c.id, c.conversation_id, c.created_at, c.updated_at,
-                   c.persona_id, c.platform_id, c.{umo_col},
-                   COUNT(e.conversation_ref) AS event_count,
-                   COALESCE(SUM(LENGTH(CAST(e.payload AS BLOB))), 0) AS total_bytes
+                   c.persona_id, c.platform_id, c.{umo_col}
             FROM conversations_v3 c
-            LEFT JOIN conversation_events e ON e.conversation_ref = c.id
             WHERE c.id IN (
                 SELECT MAX(id) FROM conversations_v3 GROUP BY {umo_col}
             )
-            GROUP BY c.id
             ORDER BY c.updated_at DESC
             LIMIT ?
             """,
-            (max(1, min(int(limit), 100)),),
+            (limit * 2,),
         ).fetchall()
-        now = datetime.now(timezone.utc)
-        items: list[ConversationStats] = []
+
+        candidates: dict[str, tuple] = {}
         for row in rows:
+            candidates[str(row[6] or "")] = row
+
+        selected = _read_selected_conversations(conn)
+        overrides = [
+            cid
+            for umo, cid in selected.items()
+            if umo in candidates and str(candidates[umo][1] or "") != cid
+        ]
+        if overrides:
+            placeholders = ",".join("?" * len(overrides))
+            extra_rows = conn.execute(
+                f"""
+                SELECT id, conversation_id, created_at, updated_at,
+                       persona_id, platform_id, {umo_col}
+                FROM conversations_v3
+                WHERE conversation_id IN ({placeholders})
+                """,
+                overrides,
+            ).fetchall()
+            for row in extra_rows:
+                umo_key = str(row[6] or "")
+                if umo_key in candidates:
+                    candidates[umo_key] = row
+
+        subagent_pairs = _read_subagent_conversations(conn)
+        if subagent_pairs:
+            candidates = {
+                umo: row
+                for umo, row in candidates.items()
+                if (umo, str(row[1] or "")) not in subagent_pairs
+            }
+
+        ref_ids = [int(row[0]) for row in candidates.values() if row[0] is not None]
+        counts: dict[int, int] = {}
+        sizes: dict[int, int] = {}
+        if ref_ids:
+            type_clause = _event_type_clause(conn, alias="e")
+            placeholders = ",".join("?" * len(ref_ids))
+            for ref, cnt in conn.execute(
+                f"SELECT e.conversation_ref, COUNT(*) FROM conversation_events e "
+                f"WHERE e.conversation_ref IN ({placeholders}){type_clause} "
+                "GROUP BY e.conversation_ref",
+                ref_ids,
+            ).fetchall():
+                counts[int(ref)] = int(cnt or 0)
+
+            need_bytes = [
+                ref
+                for ref in ref_ids
+                if min_events_for_bytes <= 0
+                or counts.get(ref, 0) >= int(min_events_for_bytes)
+            ]
+            if need_bytes:
+                placeholders = ",".join("?" * len(need_bytes))
+                for ref, size in conn.execute(
+                    "SELECT e.conversation_ref, "
+                    "COALESCE(SUM(LENGTH(CAST(e.payload AS BLOB))), 0) "
+                    f"FROM conversation_events e "
+                    f"WHERE e.conversation_ref IN ({placeholders}){type_clause} "
+                    "GROUP BY e.conversation_ref",
+                    need_bytes,
+                ).fetchall():
+                    sizes[int(ref)] = int(size or 0)
+
+        now = datetime.now(timezone.utc)
+        sortable: list[tuple[datetime, int, ConversationStats]] = []
+        for row in candidates.values():
             (
-                _ref_id,
+                ref_id,
                 cid,
                 created_raw,
                 updated_raw,
                 persona_id,
                 platform_id,
                 user_id,
-                event_count,
-                total_bytes,
             ) = row
             created_at = parse_utc(created_raw)
             updated_at = parse_utc(updated_raw)
@@ -394,19 +590,24 @@ def list_recent_conversations_sync(
                 if updated_at is not None
                 else 0.0
             )
-            items.append(
-                ConversationStats(
-                    conversation_id=str(cid or ""),
-                    event_count=int(event_count or 0),
-                    total_bytes=int(total_bytes or 0),
-                    age_days=age_days,
-                    idle_minutes=idle_minutes,
-                    persona_id=persona_id or None,
-                    umo=str(user_id or ""),
-                    platform_id=platform_id or None,
+            sortable.append(
+                (
+                    updated_at or datetime.min.replace(tzinfo=timezone.utc),
+                    int(ref_id or 0),
+                    ConversationStats(
+                        conversation_id=str(cid or ""),
+                        event_count=counts.get(int(ref_id or 0), 0),
+                        total_bytes=sizes.get(int(ref_id or 0), 0),
+                        age_days=age_days,
+                        idle_minutes=idle_minutes,
+                        persona_id=persona_id or None,
+                        umo=str(user_id or ""),
+                        platform_id=platform_id or None,
+                    ),
                 )
             )
-        return items
+        sortable.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [item[2] for item in sortable[:limit]]
     except sqlite3.Error:
         return []
     finally:
