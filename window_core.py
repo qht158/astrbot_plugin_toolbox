@@ -10,6 +10,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+try:
+    from .core import parse_umo_list
+except ImportError:  # pragma: no cover - 顶层直接导入兼容
+    from core import parse_umo_list  # type: ignore[no-redef]
+
 DEFAULT_WINDOW_CONFIG: dict[str, Any] = {
     "enabled": True,
     "scope_mode": "inherit",
@@ -230,13 +235,7 @@ def should_handle_window_session(
     if mode == "private_only":
         return bool(is_private)
     if mode == "whitelist":
-        if isinstance(effective_whitelist, str):
-            items = effective_whitelist.replace("\r", "\n").replace(",", "\n").split("\n")
-        elif isinstance(effective_whitelist, (list, tuple, set)):
-            items = [str(x) for x in effective_whitelist]
-        else:
-            items = []
-        whitelist = {item.strip() for item in items if item and item.strip()}
+        whitelist = set(parse_umo_list(effective_whitelist))
         return umo in whitelist
     return False
 
@@ -305,7 +304,7 @@ def query_conversation_stats_sync(
             return None, None
         ref_id, created_raw, updated_raw, persona_id, platform_id, umo_val = row
         event_count, total_bytes = conn.execute(
-            "SELECT COUNT(*), COALESCE(SUM(LENGTH(payload)), 0) "
+            "SELECT COUNT(*), COALESCE(SUM(LENGTH(CAST(payload AS BLOB))), 0) "
             "FROM conversation_events WHERE conversation_ref = ?",
             (ref_id,),
         ).fetchone()
@@ -357,7 +356,7 @@ def list_recent_conversations_sync(
             SELECT c.id, c.conversation_id, c.created_at, c.updated_at,
                    c.persona_id, c.platform_id, c.{umo_col},
                    COUNT(e.conversation_ref) AS event_count,
-                   COALESCE(SUM(LENGTH(e.payload)), 0) AS total_bytes
+                   COALESCE(SUM(LENGTH(CAST(e.payload AS BLOB))), 0) AS total_bytes
             FROM conversations_v3 c
             LEFT JOIN conversation_events e ON e.conversation_ref = c.id
             WHERE c.id IN (

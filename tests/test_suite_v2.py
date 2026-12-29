@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -13,6 +14,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+# 测试期间把 AstrBot 根目录指向临时目录，避免在插件仓库或真实数据目录生成配置。
+os.environ["ASTRBOT_ROOT"] = tempfile.mkdtemp(prefix="astrbot_toolbox_test_")
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN_DIR))
 
@@ -289,7 +292,7 @@ class TestPluginIntegrationAndAssets(unittest.TestCase):
         self.assertIn("max_events", schema["auto_new_window"]["items"])
 
         meta_text = (PLUGIN_DIR / "metadata.yaml").read_text(encoding="utf-8")
-        self.assertIn("version: 2.0.1", meta_text)
+        self.assertIn("version: 2.0.2", meta_text)
         self.assertIn("author: qht158", meta_text)
         self.assertIn("name: dashboard", meta_text)
         self.assertIn("target: plugin_page", meta_text)

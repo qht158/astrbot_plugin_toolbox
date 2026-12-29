@@ -113,6 +113,11 @@ def parse_pattern_list(raw: Any) -> list[str]:
     return result
 
 
+def parse_umo_list(raw: Any) -> list[str]:
+    """把逗号、顿号、分号或换行分隔的 UMO 字符串/序列解析为去重列表。"""
+    return parse_pattern_list(raw)
+
+
 def should_handle_session(umo: str, config: dict[str, Any]) -> bool:
     """按 scope_mode 判断会话是否启用工具箱。"""
     if not umo or not isinstance(umo, str):
@@ -127,7 +132,7 @@ def should_handle_session(umo: str, config: dict[str, Any]) -> bool:
             return False
         return ":FriendMessage:" in umo or "private" in lowered
     if mode == "whitelist":
-        whitelist = set(parse_pattern_list(cfg.get("whitelist_umos", "")))
+        whitelist = set(parse_umo_list(cfg.get("whitelist_umos", "")))
         return umo in whitelist
     return True
 
@@ -422,6 +427,19 @@ def search_hidden_tools(
         }
 
     cat_filter = resolve_category_alias(category_text) if category_text else None
+    if category_text and cat_filter is None:
+        return {
+            "mode": "search",
+            "total_hidden": total_hidden,
+            "categories": [],
+            "matches": [],
+            "error": f"未识别分类：{category_text}",
+            "invalid_category": category_text,
+            "available_categories": [
+                {"category": key, "label": spec["label"]}
+                for key, spec in CATEGORY_SPECS.items()
+            ],
+        }
     tokens = [t.lower() for t in re.split(r"[\s,、，;]+", query_text) if t]
     scored: list[tuple[int, int, ToolMeta]] = []
     cat_hits: dict[str, int] = {}

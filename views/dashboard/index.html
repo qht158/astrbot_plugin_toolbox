@@ -1408,7 +1408,7 @@
           </div>
           <div class="field" id="winWhitelistWrap">
             <label for="winWhitelist">独立白名单 UMO</label>
-            <input id="winWhitelist" type="text" placeholder="逗号分隔，仅范围选白名单时生效" />
+            <input id="winWhitelist" type="text" placeholder="支持逗号、顿号、分号或换行，仅范围选白名单时生效" />
           </div>
         </div>
       </div>
@@ -1968,11 +1968,14 @@
       function buildWindowCardHtml(r) {
         const adapter = getWindowAdapter(r);
         const isWaiting = String(r.status_reason || "").startsWith("waiting_idle:");
+        const isOutOfScope = String(r.status_reason || "") === "out_of_scope";
         let stBadge = `<span class="badge ok">健康</span>`;
         let cardCls = "";
         if (r.should_rollover) {
           stBadge = `<span class="badge danger">待切窗 · ${escapeHtml(r.status_reason)}</span>`;
           cardCls = "danger-border";
+        } else if (isOutOfScope) {
+          stBadge = `<span class="badge muted">不在作用域</span>`;
         } else if (isWaiting) {
           stBadge = `<span class="badge warn">等空闲</span>`;
           cardCls = "warn-border";

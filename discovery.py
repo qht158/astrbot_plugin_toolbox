@@ -174,15 +174,18 @@ def discover_local_sources(
     stars, smap = _get_star_registries(stars_override, star_map_override)
     sources: dict[str, SourceRecord] = {}
     inactive_source_ids: set[str] = set()
+    known_plugin_ids: set[str] = set()
+    plugin_registry_known = stars_override is not None or bool(stars)
 
     # 1. 注册已加载的插件（含不直接注册静态工具、但在 on_llm_request 动态挂载工具的插件）
     for star in stars:
         pname = str(getattr(star, "name", "") or "").strip()
         if not pname:
             continue
+        sid = f"plugin:{pname}"
+        known_plugin_ids.add(sid)
         if not include_self and pname == SELF_PLUGIN_NAME:
             continue
-        sid = f"plugin:{pname}"
         activated = bool(getattr(star, "activated", True))
         if not include_inactive and not activated:
             inactive_source_ids.add(sid)
@@ -209,12 +212,14 @@ def discover_local_sources(
     # 2. 扫描已配置的 MCP 服务（默认过滤 active=False 的未启用服务）
     mcp_names: list[str] = list(mcp_servers_override or [])
     mcp_active_map: dict[str, bool] = {}
+    known_mcp_ids: set[str] = {f"mcp:{str(s).strip()}" for s in mcp_names if str(s).strip()}
     tool_mgr = None
     if context is not None and hasattr(context, "get_llm_tool_manager"):
         try:
             tool_mgr = context.get_llm_tool_manager()
         except Exception:
             tool_mgr = None
+    mcp_registry_known = mcp_servers_override is not None or tool_mgr is not None
 
     if not mcp_names and tool_mgr is not None:
         try:
@@ -231,6 +236,7 @@ def discover_local_sources(
                         if isinstance(v, dict) and v.get("active") is False:
                             is_active = False
                         mcp_active_map[srv_key] = is_active
+                        known_mcp_ids.add(f"mcp:{srv_key}")
                         if not include_inactive and not is_active:
                             inactive_source_ids.add(f"mcp:{srv_key}")
                             continue
@@ -245,6 +251,7 @@ def discover_local_sources(
                     srv_key = str(k).strip()
                     if not srv_key:
                         continue
+                    known_mcp_ids.add(f"mcp:{srv_key}")
                     if not include_inactive:
                         if mcp_active_map.get(srv_key) is False:
                             inactive_source_ids.add(f"mcp:{srv_key}")
@@ -295,6 +302,13 @@ def discover_local_sources(
     for tname, obs_meta in (observed_tools or {}).items():
         if not tname or tname in TOOLBOX_META_TOOL_NAMES:
             continue
+        obs_sid = str(getattr(obs_meta, "origin_id", "") or "")
+        if obs_sid.startswith("plugin:") and plugin_registry_known:
+            if obs_sid not in known_plugin_ids:
+                continue
+        if obs_sid.startswith("mcp:") and mcp_registry_known:
+            if obs_sid not in known_mcp_ids:
+                continue
         if tname not in all_meta_by_name:
             all_meta_by_name[tname] = obs_meta
         else:

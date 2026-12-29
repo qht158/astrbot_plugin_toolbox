@@ -363,7 +363,7 @@ def _optional_filter_hook(attr_name: str):
     PLUGIN_NAME,
     "qht158",
     "按需工具箱与加速套件：自动扫描插件/MCP、可视化勾选常驻工具、Schema 元校验缓存与自动无感开新窗",
-    "2.0.1",
+    "2.0.2",
 )
 class ToolboxPlugin(Star):
     """集按需工具瘦身、自动插件/MCP 发现、独立可视化面板与自动无感开新窗于一体。"""
@@ -376,6 +376,7 @@ class ToolboxPlugin(Star):
         self._last_hidden: dict[str, list[ToolMeta]] = {}
         self._observed_tools: dict[str, ToolMeta] = {}
         self._cached_sources: list[SourceRecord] = []
+        self._cached_all_tools: list[ToolMeta] = []
         self._last_scan_time: str = ""
 
         # 自动开新窗状态
@@ -422,6 +423,7 @@ class ToolboxPlugin(Star):
             mcp_servers_override=mcp_servers_override,
         )
         self._cached_sources = sources
+        self._cached_all_tools = all_tools
         self._last_scan_time = time.strftime("%Y-%m-%d %H:%M:%S")
         try:
             sync_dynamic_schema_options(self.config, sources)
@@ -454,6 +456,15 @@ class ToolboxPlugin(Star):
         return resolve_window_config(
             self.config if isinstance(self.config, dict) else {}
         )
+
+    def _reset_session_view(self, umo: str | None = None) -> None:
+        """清空指定会话（或全部会话）的瘦身展示缓存，避免展示过期统计。"""
+        if umo is None:
+            self._last_hidden.clear()
+            self.last_stats.clear()
+            return
+        self._last_hidden.pop(umo, None)
+        self.last_stats.pop(umo, None)
 
     def _apply_validation_cache_setting(self, enabled: bool) -> None:
         if enabled and not self._validation_cache_enabled:
@@ -634,6 +645,7 @@ class ToolboxPlugin(Star):
                 self.refresh_discovered_sources()
 
             if not should_handle_session(umo, self.config):
+                self._reset_session_view(umo)
                 return
 
             cfg_view = self._build_config_view()
@@ -643,7 +655,7 @@ class ToolboxPlugin(Star):
                 metas, config=cfg_view, active_pins=pins, full_mode=full_mode
             )
             if not hidden_metas:
-                self._last_hidden.pop(umo, None)
+                self._reset_session_view(umo)
                 return
 
             meta_by_name = {m.name: m for m in metas}
@@ -756,7 +768,14 @@ class ToolboxPlugin(Star):
         mcp_servers_override: list[str] | None = None,
     ) -> dict[str, Any]:
         """构建方案 B 独立面板所需的全量状态数据（纯同步，便于测试）。"""
-        if rescan or not self._cached_sources or stars_override is not None or registered_tools_override is not None:
+        if (
+            rescan
+            or stars_override is not None
+            or star_map_override is not None
+            or registered_tools_override is not None
+            or mcp_servers_override is not None
+            or not self._cached_sources
+        ):
             sources, all_tools = self.refresh_discovered_sources(
                 stars_override=stars_override,
                 star_map_override=star_map_override,
@@ -764,7 +783,7 @@ class ToolboxPlugin(Star):
                 mcp_servers_override=mcp_servers_override,
             )
         else:
-            sources, all_tools = self.refresh_discovered_sources()
+            sources, all_tools = self._cached_sources, self._cached_all_tools
 
         cfg_view = self._build_config_view()
         wcfg = self._get_window_cfg()
@@ -852,7 +871,6 @@ class ToolboxPlugin(Star):
         est_saved_bytes = max(total_bytes - est_visible_bytes, 0)
         window_rows: list[dict[str, Any]] = []
         for st in conversations or []:
-            should, reason = evaluate_rollover(st, wcfg)
             umo_text = str(st.umo or "")
             umo_parts = umo_text.split(":", 2) if ":" in umo_text else []
             raw_plat = str(st.platform_id or "").strip()
@@ -873,6 +891,16 @@ class ToolboxPlugin(Star):
                 elif "group" in msg_kind:
                     chat_type = "group"
             target_id = umo_parts[2].strip() if len(umo_parts) >= 3 and umo_parts[2].strip() else umo_text
+            is_private = chat_type == "private" or (
+                not chat_type and "private" in umo_text.lower()
+            )
+            in_scope = should_handle_window_session(
+                umo_text, is_private, wcfg, cfg_view
+            )
+            if in_scope:
+                should, reason = evaluate_rollover(st, wcfg)
+            else:
+                should, reason = False, "out_of_scope"
 
             window_rows.append(
                 {
@@ -895,7 +923,7 @@ class ToolboxPlugin(Star):
             )
 
         return {
-            "version": "2.0.1",
+            "version": "2.0.2",
             "last_scan_time": self._last_scan_time,
             "summary": {
                 "total_sources": len(serialized_sources),
@@ -965,6 +993,7 @@ class ToolboxPlugin(Star):
             self.config["always_hidden_patterns"] = ", ".join(pats)
 
         _save_plugin_config(self.config)
+        self._reset_session_view()
         return self.build_overview_payload(rescan=False)
 
     def apply_settings_update(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -1032,6 +1061,7 @@ class ToolboxPlugin(Star):
             self.config["auto_new_window"] = current
 
         _save_plugin_config(self.config)
+        self._reset_session_view()
         return self.build_overview_payload(rescan=False)
 
     async def _list_live_windows(self) -> list[ConversationStats]:
@@ -1126,6 +1156,7 @@ class ToolboxPlugin(Star):
                 self.pin_store.set_full_mode(umo, False)
             else:
                 return {"status": "error", "message": f"不支持的操作：{action}"}
+            self._reset_session_view(umo)
             windows = await self._list_live_windows()
             return {
                 "status": "ok",
@@ -1210,15 +1241,16 @@ class ToolboxPlugin(Star):
     ) -> AsyncGenerator[Any, None]:
         """查看抽屉中的隐藏工具分类或指定分类工具"""
         umo = event.unified_msg_origin
-        hidden = self._last_hidden.get(umo)
-        if hidden is None:
+        if self._cached_sources:
+            all_metas = self._cached_all_tools
+        else:
             _, all_metas = self.refresh_discovered_sources()
-            _, hidden = partition_tools(
-                all_metas,
-                config=self._build_config_view(),
-                active_pins=self.pin_store.get_active_pins(umo),
-                full_mode=self.pin_store.is_full_mode(umo),
-            )
+        _, hidden = partition_tools(
+            all_metas,
+            config=self._build_config_view(),
+            active_pins=self.pin_store.get_active_pins(umo),
+            full_mode=self.pin_store.is_full_mode(umo),
+        )
         if not hidden:
             yield event.plain_result("📭 当前没有隐藏在抽屉里的工具。")
             return
@@ -1253,6 +1285,7 @@ class ToolboxPlugin(Star):
         if minutes is None:
             minutes = _cfg_int(self.config, "default_pin_ttl_minutes", 60)
         record = self.pin_store.pin(umo, target, ttl_minutes=minutes)
+        self._reset_session_view(umo)
         ttl_text = "永久" if minutes <= 0 else f"{minutes} 分钟"
         kind_map = {"category": "分类", "source": "插件/MCP 来源", "pattern": "工具匹配"}
         kind_text = kind_map.get(record["kind"], "规则")
@@ -1266,6 +1299,7 @@ class ToolboxPlugin(Star):
     ) -> AsyncGenerator[Any, None]:
         """取消钉住的分类、来源或工具"""
         removed = self.pin_store.unpin(event.unified_msg_origin, target)
+        self._reset_session_view(event.unified_msg_origin)
         yield event.plain_result(
             f"✅ 已取消钉住 `{target}`。" if removed else f"ℹ️ 没有找到 `{target}` 的钉住记录。"
         )
@@ -1274,12 +1308,14 @@ class ToolboxPlugin(Star):
     async def tools_full(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """当前会话切换为全量工具模式"""
         self.pin_store.set_full_mode(event.unified_msg_origin, True)
+        self._reset_session_view(event.unified_msg_origin)
         yield event.plain_result("🗃 当前会话已切换为全量工具模式（发送 /tools slim 切回精简）。")
 
     @tools_group.command("slim")
     async def tools_slim(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """当前会话切回按需精简模式"""
         self.pin_store.set_full_mode(event.unified_msg_origin, False)
+        self._reset_session_view(event.unified_msg_origin)
         yield event.plain_result("🧰 当前会话已切回按需精简模式。")
 
     @tools_group.command("on")
@@ -1290,6 +1326,7 @@ class ToolboxPlugin(Star):
             return
         self.config["enabled"] = True
         _save_plugin_config(self.config)
+        self._reset_session_view()
         yield event.plain_result("✅ 按需工具箱已全局开启。")
 
     @tools_group.command("off")
@@ -1300,6 +1337,7 @@ class ToolboxPlugin(Star):
             return
         self.config["enabled"] = False
         _save_plugin_config(self.config)
+        self._reset_session_view()
         yield event.plain_result("✅ 按需工具箱已全局关闭。")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
