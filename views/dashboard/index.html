@@ -1098,6 +1098,207 @@
     .toast.show { opacity: 1; transform: translateY(0); }
 
     /* ===========================
+       Dry-Run Notice & Overview Extras (v2.2.0)
+       =========================== */
+    .dryrun-bar {
+      display: none;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 14px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--warn-border);
+      background: var(--warn-soft);
+      color: var(--warn-text);
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+    .dryrun-bar.show { display: flex; }
+    .dryrun-bar .icon { flex-shrink: 0; }
+    .dryrun-bar .dryrun-note {
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .ov-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+      align-items: start;
+    }
+    .ov-grid .card { margin-bottom: 0; }
+
+    .seg-range {
+      display: inline-flex;
+      gap: 2px;
+      padding: 2px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      max-width: 100%;
+      overflow-x: auto;
+    }
+    .seg-range button {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      min-height: 26px;
+      padding: 3px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .seg-range button:hover:not(.active) {
+      background: var(--bg-hover);
+      color: var(--text);
+      border-color: transparent;
+    }
+    .seg-range button.active {
+      background: var(--bg-card);
+      border-color: var(--border-strong);
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .ledger-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .ledger-metric {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      min-width: 0;
+    }
+    .ledger-metric .k {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+    .ledger-metric .v {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ledger-metric .s {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ledger-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .spark {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 30px;
+      margin-top: 10px;
+      padding: 2px 0;
+    }
+    .spark-bar {
+      flex: 1 1 0;
+      min-width: 3px;
+      max-width: 14px;
+      border-radius: 2px 2px 0 0;
+      background: var(--accent-border);
+      cursor: help;
+    }
+    .ledger-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    .hot-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .hot-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg-elev);
+      min-width: 0;
+    }
+    .hot-row:hover { border-color: var(--border-strong); }
+    .hot-rank {
+      width: 18px;
+      flex-shrink: 0;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-dim);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+    .hot-name {
+      flex: 1 1 auto;
+      min-width: 0;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .hot-stats {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .micro-tag {
+      display: inline-flex;
+      align-items: center;
+      height: 17px;
+      padding: 0 6px;
+      border-radius: 999px;
+      border: 1px dashed var(--border-strong);
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: help;
+    }
+
+    .sub-fields {
+      display: none;
+      grid-column: 1 / -1;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 13px;
+      padding: 11px 12px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+    }
+    .sub-fields.show { display: grid; }
+
+    /* ===========================
        Responsive
        =========================== */
     @media (max-width: 1024px) {
@@ -1107,6 +1308,17 @@
     }
 
     @media (max-width: 768px) {
+      .ov-grid {
+        grid-template-columns: 1fr;
+      }
+      .hot-row {
+        flex-wrap: wrap;
+      }
+      .hot-stats {
+        width: 100%;
+        justify-content: flex-start;
+        padding-left: 27px;
+      }
       .shell {
         padding: 12px 12px 40px;
       }
@@ -1135,6 +1347,12 @@
     @media (max-width: 480px) {
       .kpi-grid {
         grid-template-columns: 1fr;
+      }
+      .ledger-metrics {
+        grid-template-columns: 1fr;
+      }
+      .dryrun-bar {
+        flex-wrap: wrap;
       }
       .kpi-value {
         font-size: 20px;
@@ -1176,7 +1394,8 @@
         <div class="title-group">
           <h1>
             <span>按需工具箱与加速面板</span>
-            <span id="versionBadge" class="badge">v2.0.0</span>
+            <span id="versionBadge" class="badge">v2.2.0</span>
+            <span id="dryRunBadge" class="badge warn" style="display:none;" title="试运行模式：仅统计不隐藏工具">试运行</span>
             <span id="dirtyBadge" class="badge warn" style="display:none;">有未保存改动</span>
           </h1>
           <div class="subtitle" id="scanSubtitle">正在连接 AstrBot 后端并扫描本地插件与 MCP…</div>
@@ -1254,6 +1473,80 @@
         </div>
         <div class="kpi-value" id="kpiWindow">-</div>
         <div class="kpi-sub" id="kpiWindowDetail">监控活跃窗口 - 个</div>
+      </div>
+    </section>
+
+    <div id="dryRunNotice" class="dryrun-bar" role="status">
+      <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 2v6.4L4.6 18.2A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.7-2.8L14 8.4V2"/>
+        <path d="M8.5 2h7"/>
+        <path d="M7 15h10"/>
+      </svg>
+      <span>试运行模式：仅统计不隐藏工具</span>
+      <span class="dryrun-note">当前不会真正改动模型可见工具集，可在「全局设置与观测」中关闭。</span>
+    </div>
+
+    <section class="ov-grid" id="overviewExtras">
+      <div class="card" id="ledgerCard">
+        <h3>
+          <span class="card-title-left">
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 20h16"/>
+              <path d="M6 16v-5"/>
+              <path d="M11 16V7"/>
+              <path d="M16 16v-8"/>
+            </svg>
+            <span>累计省 Token 账单</span>
+          </span>
+          <span class="seg-range" id="ledgerRange" role="group" aria-label="账单时间范围">
+            <button type="button" class="active" data-range="today">今日</button>
+            <button type="button" data-range="last_7d">近 7 天</button>
+            <button type="button" data-range="total">累计</button>
+          </span>
+        </h3>
+        <div class="ledger-metrics">
+          <div class="ledger-metric">
+            <div class="k">省下 Token</div>
+            <div class="v" id="ledgerSaved">0</div>
+            <div class="s" id="ledgerSavedSub">暂无轮次</div>
+          </div>
+          <div class="ledger-metric">
+            <div class="k">瘦身轮次</div>
+            <div class="v" id="ledgerTurns">0</div>
+            <div class="s">触发工具瘦身的对话轮数</div>
+          </div>
+          <div class="ledger-metric">
+            <div class="k">抽屉检索 / 调用</div>
+            <div class="v" id="ledgerCalls">0 / 0</div>
+            <div class="s">toolbox_search / 抽屉工具调用</div>
+          </div>
+          <div class="ledger-metric">
+            <div class="k">检索注入估算</div>
+            <div class="v" id="ledgerInjected">0</div>
+            <div class="s">检索结果注入的 Token 估算</div>
+          </div>
+        </div>
+        <div class="ledger-chips" id="ledgerChips"></div>
+        <div id="ledgerSparkWrap"></div>
+        <div class="ledger-hint" id="ledgerHint"></div>
+      </div>
+
+      <div class="card" id="hotCard">
+        <h3>
+          <span class="card-title-left">
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3c2.5 3 4.5 5.2 4.5 8.2A4.5 4.5 0 0 1 12 15.7a4.5 4.5 0 0 1-4.5-4.5C7.5 8.2 9.5 6 12 3Z"/>
+              <path d="M12 21a6 6 0 0 0 6-6c0-1.6-.6-3-1.5-4.2"/>
+              <path d="M12 21a6 6 0 0 1-6-6c0-1.6.6-3 1.5-4.2"/>
+            </svg>
+            <span>抽屉热度排行</span>
+            <span id="hotCountBadge" class="badge muted">0</span>
+          </span>
+          <span id="hotAutoPinBadge" class="badge ok" style="display:none;">自动置顶已开启</span>
+        </h3>
+        <div id="hotList" class="hot-list">
+          <div class="empty" style="padding:18px 12px;">暂无抽屉热度数据（产生检索或调用后自动出现）</div>
+        </div>
       </div>
     </section>
 
@@ -1410,6 +1703,23 @@
             <label for="winWhitelist">独立白名单 UMO</label>
             <input id="winWhitelist" type="text" placeholder="支持逗号、顿号、分号或换行，仅范围选白名单时生效" />
           </div>
+          <div class="check-row">
+            <div>
+              <div class="lbl">换窗摘要继承</div>
+              <div class="hint">切窗时先把最近对话压缩为摘要并带入新窗，保留长期上下文</div>
+            </div>
+            <label class="switch"><input id="winSummaryEnabled" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="field">
+            <label for="winSummaryProvider">摘要模型 ID</label>
+            <input id="winSummaryProvider" type="text" placeholder="留空则使用当前对话模型" />
+            <div class="hint">留空用当前对话模型；填写后使用指定模型生成摘要</div>
+          </div>
+          <div class="field">
+            <label for="winSummaryMaxChars">摘要字数上限</label>
+            <input id="winSummaryMaxChars" type="number" min="0" step="50" />
+            <div class="hint">默认 300 字；0 表示不限制</div>
+          </div>
         </div>
       </div>
 
@@ -1519,7 +1829,38 @@
           </div>
           <div class="field" style="grid-column: 1 / -1;">
             <label for="tbWhitelist">工具箱白名单 UMO（仅范围选 whitelist 时生效）</label>
-            <input id="tbWhitelist" type="text" placeholder="逗号分隔，例如 aiocqhttp:FriendMessage:100001" />
+            <input id="tbWhitelist" type="text" placeholder="逗号分隔，例如 平台:消息类型:目标ID" />
+          </div>
+          <div class="check-row">
+            <div>
+              <div class="lbl">试运行模式（dry_run）</div>
+              <div class="hint">仅统计不隐藏工具，用于验证瘦身效果</div>
+            </div>
+            <label class="switch"><input id="tbDryRun" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="check-row">
+            <div>
+              <div class="lbl">热门抽屉工具自动置顶</div>
+              <div class="hint">窗口期内命中热度达阈值的抽屉工具自动置顶</div>
+            </div>
+            <label class="switch"><input id="tbAutoPin" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="sub-fields" id="autoPinFields">
+            <div class="field">
+              <label for="tbAutoPinThreshold">自动置顶阈值（次数）</label>
+              <input id="tbAutoPinThreshold" type="number" min="1" step="1" />
+              <div class="hint">统计窗口内命中达到该次数才置顶</div>
+            </div>
+            <div class="field">
+              <label for="tbAutoPinWindowDays">统计窗口天数</label>
+              <input id="tbAutoPinWindowDays" type="number" min="1" step="1" />
+              <div class="hint">仅统计最近若干天的检索与调用</div>
+            </div>
+            <div class="field">
+              <label for="tbAutoPinTtlMinutes">自动置顶保留分钟</label>
+              <input id="tbAutoPinTtlMinutes" type="number" min="0" step="5" />
+              <div class="hint">0 表示跟随默认置顶时长</div>
+            </div>
           </div>
         </div>
       </div>
@@ -1565,6 +1906,9 @@
       let searchQuery = "";
       let noToolsGroupOpen = false;
       const openCards = new Set();
+
+      // 账单展示范围：today / last_7d / total
+      let ledgerRange = "today";
 
       // 开新窗监测筛选状态
       let activeWinAdapter = "all";
@@ -1720,13 +2064,161 @@
         return { total, vis, hid, totalBytes, visBytes, savedBytes, savedTokens: Math.floor(savedBytes / 3), pct };
       }
 
+      function toNum(v, fallback) {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : (fallback || 0);
+      }
+
+      function fmtInt(v) {
+        return toNum(v, 0).toLocaleString();
+      }
+
+      // 防御性读取：依次从 toolbox_config / window_config / 顶层取第一个有效值
+      function pickConfigValue(keys, fallback) {
+        const scopes = [
+          (serverData && serverData.toolbox_config) || {},
+          (serverData && serverData.window_config) || {},
+          serverData || {},
+        ];
+        for (const scope of scopes) {
+          if (!scope || typeof scope !== "object") continue;
+          for (const k of keys) {
+            if (Object.prototype.hasOwnProperty.call(scope, k) && scope[k] !== undefined && scope[k] !== null) {
+              return scope[k];
+            }
+          }
+        }
+        return fallback;
+      }
+
+      function normalizeLedgerBucket(raw) {
+        const b = raw && typeof raw === "object" ? raw : {};
+        return {
+          saved_tokens: toNum(b.saved_tokens, 0),
+          turns: toNum(b.turns, 0),
+          search_calls: toNum(b.search_calls, 0),
+          call_calls: toNum(b.call_calls, 0),
+          search_injected_tokens: toNum(b.search_injected_tokens, 0),
+        };
+      }
+
+      function getLedger() {
+        const led = serverData && serverData.savings_ledger;
+        const obj = led && typeof led === "object" ? led : {};
+        return {
+          present: Boolean(led && typeof led === "object"),
+          today: normalizeLedgerBucket(obj.today),
+          last_7d: normalizeLedgerBucket(obj.last_7d),
+          total: normalizeLedgerBucket(obj.total),
+          days: obj.days,
+        };
+      }
+
+      function buildSparkHtml(days) {
+        if (!Array.isArray(days) || !days.length) return "";
+        const recent = days.slice(-30);
+        const vals = recent.map((d) => (d && typeof d === "object" ? toNum(d.saved_tokens, 0) : toNum(d, 0)));
+        const max = Math.max(1, ...vals);
+        const bars = recent.map((d, i) => {
+          const v = vals[i];
+          const h = Math.max(3, Math.round((v / max) * 28));
+          const label = d && typeof d === "object"
+            ? `${d.date || d.day || d.label || ""} 省 ${fmtInt(v)} Tokens`.trim()
+            : `省 ${fmtInt(v)} Tokens`;
+          return `<span class="spark-bar" style="height:${h}px" title="${escapeHtml(label)}"></span>`;
+        }).join("");
+        return `<div class="spark" aria-hidden="true">${bars}</div>`;
+      }
+
+      function renderLedger() {
+        const led = getLedger();
+        const cur = led[ledgerRange] || led.total;
+
+        $("ledgerSaved").textContent = fmtInt(cur.saved_tokens);
+        $("ledgerSavedSub").textContent = cur.turns > 0
+          ? `轮均 ~${fmtInt(Math.round(cur.saved_tokens / cur.turns))} Tokens`
+          : "暂无轮次";
+        $("ledgerTurns").textContent = fmtInt(cur.turns);
+        $("ledgerCalls").textContent = `${fmtInt(cur.search_calls)} / ${fmtInt(cur.call_calls)}`;
+        $("ledgerInjected").textContent = fmtInt(cur.search_injected_tokens);
+
+        const chipLabels = [
+          ["today", "今日"],
+          ["last_7d", "近 7 天"],
+          ["total", "累计"],
+        ];
+        $("ledgerChips").innerHTML = chipLabels
+          .map(([key, label]) => `<span class="badge ${key === ledgerRange ? "" : "muted"}">${label} 省 ${fmtInt(led[key].saved_tokens)}</span>`)
+          .join("");
+
+        $("ledgerSparkWrap").innerHTML = buildSparkHtml(led.days);
+
+        let hint = "";
+        if (!led.present) {
+          hint = "后端暂未返回账单数据，升级后自动累计。";
+        } else if (typeof led.days === "number") {
+          hint = `已统计 ${fmtInt(led.days)} 天。`;
+        } else if (Array.isArray(led.days) && led.days.length) {
+          hint = `最近 ${led.days.length} 天每日省下 Token 走势。`;
+        }
+        if (led.present && !cur.saved_tokens && !cur.turns && !cur.search_calls && !cur.call_calls) {
+          hint = hint || "当前范围内暂无瘦身记录。";
+        }
+        $("ledgerHint").textContent = hint;
+
+        document.querySelectorAll("#ledgerRange button").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.range === ledgerRange);
+        });
+      }
+
+      function renderHotTools() {
+        const listEl = $("hotList");
+        const raw = serverData && serverData.hot_tools;
+        const rows = Array.isArray(raw) ? raw.filter((t) => t && typeof t === "object") : [];
+        const autoPinOn = Boolean(pickConfigValue(["auto_pin_hot_tools"], false));
+
+        $("hotCountBadge").textContent = rows.length ? `Top ${rows.length}` : "0";
+        $("hotAutoPinBadge").style.display = autoPinOn ? "inline-flex" : "none";
+
+        if (!rows.length) {
+          listEl.innerHTML = `<div class="empty" style="padding:18px 12px;">暂无抽屉热度数据（产生检索或调用后自动出现）</div>`;
+          return;
+        }
+
+        listEl.innerHTML = rows.slice(0, 10).map((t, i) => {
+          const name = t.name || t.tool_name || t.tool || "-";
+          const calls = toNum(t.calls, 0);
+          const searches = toNum(t.searches, 0);
+          const pinned = Boolean(t.auto_pinned);
+          return `
+            <div class="hot-row">
+              <span class="hot-rank">${i + 1}</span>
+              <span class="hot-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+              <span class="hot-stats">
+                ${pinned ? `<span class="badge ok">已自动置顶</span>` : ""}
+                <span class="badge muted">调用 ${fmtInt(calls)}</span>
+                <span class="badge muted">检索 ${fmtInt(searches)}</span>
+              </span>
+            </div>
+          `;
+        }).join("");
+      }
+
+      function renderDryRun() {
+        const on = Boolean(pickConfigValue(["dry_run"], false));
+        const bar = $("dryRunNotice");
+        const badge = $("dryRunBadge");
+        if (bar) bar.classList.toggle("show", on);
+        if (badge) badge.style.display = on ? "inline-flex" : "none";
+      }
+
       function renderKPIs() {
         if (!serverData) return;
         const sum = serverData.summary || {};
         const live = computeLiveStats();
         const activeSources = getActiveSources();
         const withToolsCount = activeSources.filter((s) => s.tools && s.tools.length > 0).length;
-        $("versionBadge").textContent = "v" + (serverData.version || "2.0.0");
+        $("versionBadge").textContent = "v" + (serverData.version || "2.2.0");
         $("scanSubtitle").textContent =
           "上次扫描：" + (serverData.last_scan_time || "-") + " · 仅显示已启用插件与 MCP，点击卡片展开可勾选单个工具";
 
@@ -1989,6 +2481,10 @@
             ? `<span class="badge purple">群聊</span>`
             : "";
 
+        const inferredTag = r.is_private_inferred
+          ? `<span class="micro-tag" title="尚未观测到实时事件，暂按会话标识推断" aria-label="尚未观测到实时事件，暂按会话标识推断">推断</span>`
+          : "";
+
         const targetLabel = r.target_id || r.umo || "-";
         const footNote = r.last_rollover && r.last_rollover.time
           ? `上次切窗：${r.last_rollover.time}`
@@ -2000,6 +2496,7 @@
               <div class="win-card-badges">
                 <span class="badge muted">${escapeHtml(adapter)}</span>
                 ${chatTag}
+                ${inferredTag}
               </div>
               ${stBadge}
             </div>
@@ -2177,6 +2674,9 @@
         $("winCarryTurns").value = w.carry_recent_turns ?? 4;
         $("winMaxChars").value = w.max_chars_per_carried_msg ?? 1200;
         $("winWhitelist").value = w.whitelist_umos || "";
+        $("winSummaryEnabled").checked = Boolean(w.summary_enabled);
+        $("winSummaryProvider").value = w.summary_provider_id || "";
+        $("winSummaryMaxChars").value = w.summary_max_chars ?? 300;
         renderWindowList();
       }
 
@@ -2192,6 +2692,12 @@
         $("tbPinTtl").value = c.default_pin_ttl_minutes ?? 60;
         $("tbMaxSearch").value = c.max_search_results ?? 10;
         $("tbWhitelist").value = c.whitelist_umos || "";
+        $("tbDryRun").checked = Boolean(pickConfigValue(["dry_run"], false));
+        $("tbAutoPin").checked = Boolean(pickConfigValue(["auto_pin_hot_tools"], false));
+        $("tbAutoPinThreshold").value = toNum(pickConfigValue(["auto_pin_threshold"], 3), 3);
+        $("tbAutoPinWindowDays").value = toNum(pickConfigValue(["auto_pin_window_days"], 7), 7);
+        $("tbAutoPinTtlMinutes").value = toNum(pickConfigValue(["auto_pin_ttl_minutes"], 120), 120);
+        syncAutoPinFields();
 
         const tbody = $("statsTableBody");
         const rows = serverData.session_stats || [];
@@ -2201,7 +2707,7 @@
         }
         tbody.innerHTML = rows.map((s) => `
           <tr>
-            <td class="mono">${escapeHtml(s.umo)}</td>
+            <td class="mono">${escapeHtml(s.umo)}${s.is_private_inferred ? ` <span class="micro-tag" title="尚未观测到实时事件，暂按会话标识推断">推断</span>` : ""}</td>
             <td class="mono">${escapeHtml(s.time || "-")}</td>
             <td>${s.original_count} → 常驻 ${s.visible_count} + 抽屉 ${s.hidden_count}</td>
             <td>${((s.original_bytes || 0) / 1024).toFixed(1)} → ${((s.visible_bytes || 0) / 1024).toFixed(1)} KB</td>
@@ -2233,6 +2739,9 @@
         if (!serverData) return;
         if (resetDraft) loadDraftFromServer(serverData);
         renderKPIs();
+        renderDryRun();
+        renderLedger();
+        renderHotTools();
         renderSources();
         renderWindowTab();
         renderSettingsTab();
@@ -2270,25 +2779,65 @@
         }
       }
 
+      function syncAutoPinFields() {
+        const wrap = $("autoPinFields");
+        const on = Boolean($("tbAutoPin") && $("tbAutoPin").checked);
+        if (wrap) wrap.classList.toggle("show", on);
+      }
+
+      function collectToolboxSettings() {
+        return {
+          enabled: $("tbEnabled").checked,
+          skip_redundant_tool_validation: $("tbValCache").checked,
+          inject_prompt_hint: $("tbPromptHint").checked,
+          log_details: $("tbLogDetails").checked,
+          scope_mode: $("tbScope").value,
+          min_tools_to_activate: Number($("tbMinTools").value || 0),
+          default_pin_ttl_minutes: Number($("tbPinTtl").value || 60),
+          max_search_results: Number($("tbMaxSearch").value || 10),
+          whitelist_umos: $("tbWhitelist").value.trim(),
+        };
+      }
+
+      // v2.2.0 新增：试运行与热门工具自动置顶（随 /save_settings 顶层提交）
+      function collectDryRunAndAutoPin() {
+        return {
+          dry_run: Boolean($("tbDryRun").checked),
+          auto_pin_hot_tools: Boolean($("tbAutoPin").checked),
+          auto_pin_threshold: Number($("tbAutoPinThreshold").value || 0),
+          auto_pin_window_days: Number($("tbAutoPinWindowDays").value || 0),
+          auto_pin_ttl_minutes: Number($("tbAutoPinTtlMinutes").value || 0),
+        };
+      }
+
+      function collectWindowSettings() {
+        return {
+          enabled: $("winEnabled").checked,
+          enable_hard_limit: $("winHardLimit").checked,
+          notify_user: $("winNotify").checked,
+          scope_mode: $("winScope").value,
+          max_events: Number($("winMaxEvents").value || 0),
+          max_size_mb: Number($("winMaxSizeMb").value || 0),
+          max_age_days: Number($("winMaxAgeDays").value || 0),
+          min_idle_minutes: Number($("winIdleMin").value || 0),
+          hard_multiplier: Number($("winHardMult").value || 2.0),
+          carry_recent_turns: Number($("winCarryTurns").value || 4),
+          max_chars_per_carried_msg: Number($("winMaxChars").value || 1200),
+          whitelist_umos: $("winWhitelist").value.trim(),
+          // v2.2.0 新增：换窗摘要继承
+          summary_enabled: Boolean($("winSummaryEnabled").checked),
+          summary_provider_id: $("winSummaryProvider").value.trim(),
+          summary_max_chars: Number($("winSummaryMaxChars").value || 0),
+        };
+      }
+
       async function saveWindowSettings() {
         const btn = $("btnSaveWindow");
         btn.disabled = true;
         try {
           serverData = await bridge.apiPost("save_settings", {
-            auto_new_window: {
-              enabled: $("winEnabled").checked,
-              enable_hard_limit: $("winHardLimit").checked,
-              notify_user: $("winNotify").checked,
-              scope_mode: $("winScope").value,
-              max_events: Number($("winMaxEvents").value || 0),
-              max_size_mb: Number($("winMaxSizeMb").value || 0),
-              max_age_days: Number($("winMaxAgeDays").value || 0),
-              min_idle_minutes: Number($("winIdleMin").value || 0),
-              hard_multiplier: Number($("winHardMult").value || 2.0),
-              carry_recent_turns: Number($("winCarryTurns").value || 4),
-              max_chars_per_carried_msg: Number($("winMaxChars").value || 1200),
-              whitelist_umos: $("winWhitelist").value.trim(),
-            },
+            auto_new_window: collectWindowSettings(),
+            ...collectDryRunAndAutoPin(),
           });
           renderAll(false);
           showToast("自动开新窗配置已保存");
@@ -2304,17 +2853,9 @@
         btn.disabled = true;
         try {
           serverData = await bridge.apiPost("save_settings", {
-            toolbox: {
-              enabled: $("tbEnabled").checked,
-              skip_redundant_tool_validation: $("tbValCache").checked,
-              inject_prompt_hint: $("tbPromptHint").checked,
-              log_details: $("tbLogDetails").checked,
-              scope_mode: $("tbScope").value,
-              min_tools_to_activate: Number($("tbMinTools").value || 0),
-              default_pin_ttl_minutes: Number($("tbPinTtl").value || 60),
-              max_search_results: Number($("tbMaxSearch").value || 10),
-              whitelist_umos: $("tbWhitelist").value.trim(),
-            },
+            toolbox: collectToolboxSettings(),
+            auto_new_window: collectWindowSettings(),
+            ...collectDryRunAndAutoPin(),
           });
           renderAll(false);
           showToast("全局设置已保存");
@@ -2384,6 +2925,14 @@
             renderWindowList();
           });
         });
+        document.querySelectorAll("#ledgerRange button").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            ledgerRange = btn.dataset.range || "today";
+            renderLedger();
+          });
+        });
+        $("tbAutoPin").addEventListener("change", syncAutoPinFields);
+
         $("btnSaveSel").addEventListener("click", saveSelection);
         $("btnResetSel").addEventListener("click", () => {
           if (serverData) renderAll(true);

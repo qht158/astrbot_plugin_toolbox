@@ -34,6 +34,10 @@ DEFAULT_WINDOW_CONFIG: dict[str, Any] = {
     "notify_user": False,
     "debug_log": False,
     "allow_empty_rollover": False,
+    # v2.2.0：换窗摘要继承（默认关闭，升级后零行为变化）
+    "summary_enabled": False,
+    "summary_provider_id": "",
+    "summary_max_chars": 300,
 }
 
 
@@ -171,13 +175,9 @@ def _extract_text_content(content: Any) -> str:
     return "".join(parts)
 
 
-def extract_clean_recent_turns(
-    history_messages: list[Any],
-    carry_turns: int = 4,
-    max_chars_per_msg: int = 1200,
-) -> list[dict[str, str]]:
-    """提取严格 user/assistant 交替的最近 N 轮干净对话。"""
-    if not isinstance(history_messages, list) or carry_turns <= 0:
+def collect_clean_messages(history_messages: list[Any]) -> list[dict[str, str]]:
+    """清洗出严格 user/assistant 交替的完整对话序列（不裁剪轮数、不截断长度）。"""
+    if not isinstance(history_messages, list):
         return []
 
     cleaned: list[dict[str, str]] = []
@@ -202,11 +202,23 @@ def extract_clean_recent_turns(
         cleaned.pop(0)
     while cleaned and cleaned[-1]["role"] != "assistant":
         cleaned.pop()
+    return cleaned
 
+
+def extract_clean_recent_turns(
+    history_messages: list[Any],
+    carry_turns: int = 4,
+    max_chars_per_msg: int = 1200,
+) -> list[dict[str, str]]:
+    """提取严格 user/assistant 交替的最近 N 轮干净对话。"""
+    if not isinstance(history_messages, list) or carry_turns <= 0:
+        return []
+
+    cleaned = collect_clean_messages(history_messages)
     if not cleaned:
         return []
 
-    selected = cleaned[-(carry_turns * 2) :]
+    selected = [dict(msg) for msg in cleaned[-(carry_turns * 2) :]]
     while selected and selected[0]["role"] != "user":
         selected.pop(0)
     if max_chars_per_msg > 0:
@@ -216,6 +228,34 @@ def extract_clean_recent_turns(
                 cut = max(max_chars_per_msg - len(suffix), 0)
                 msg["content"] = msg["content"][:cut] + suffix
     return selected
+
+
+def extract_dropped_history_text(
+    history_messages: list[Any],
+    carried_count: int = 0,
+    max_chars: int = 4000,
+) -> str:
+    """抽取换窗时将被丢弃的早期对话纯文本（排除已携带的最近 ``carried_count`` 条）。
+
+    供「换窗摘要继承」使用：只取可见文本，不含工具调用；超长时保留更靠近当前的部分。
+    """
+    cleaned = collect_clean_messages(history_messages)
+    count = max(0, int(carried_count))
+    if count:
+        dropped = cleaned[:-count] if count < len(cleaned) else []
+    else:
+        dropped = list(cleaned)
+    if not dropped:
+        return ""
+
+    labels = {"user": "用户", "assistant": "助手"}
+    lines = [
+        f"{labels.get(msg['role'], msg['role'])}：{msg['content']}" for msg in dropped
+    ]
+    text = "\n".join(lines).strip()
+    if max_chars > 0 and len(text) > max_chars:
+        text = text[-max_chars:]
+    return text
 
 
 def should_handle_window_session(

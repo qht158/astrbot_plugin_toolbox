@@ -22,7 +22,7 @@ jobs:
           PKG="astrbot_plugin_toolbox"
           ZIP_NAME="${PKG}-${TAG}.zip"
           mkdir -p "dist/${PKG}"
-          cp main.py core.py discovery.py window_core.py metadata.yaml _conf_schema.json README.md CHANGELOG.md LICENSE "dist/${PKG}/"
+          cp main.py core.py discovery.py window_core.py storage.py heat.py ledger.py metadata.yaml _conf_schema.json README.md CHANGELOG.md LICENSE "dist/${PKG}/"
           cp -r views "dist/${PKG}/"
           find "dist/${PKG}" -name '__pycache__' -type d -exec rm -rf {} +
           (cd dist && zip -r "../${ZIP_NAME}" "${PKG}")

@@ -15,8 +15,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-# 测试期间把 AstrBot 根目录指向临时目录，避免在插件仓库或真实数据目录生成配置。
-os.environ["ASTRBOT_ROOT"] = tempfile.mkdtemp(prefix="astrbot_toolbox_v21_test_")
+# 测试期间把 AstrBot 根目录与插件数据目录指向自动清理的临时目录，
+# 避免在插件仓库或真实数据目录生成配置 / 状态文件。
+_TMP_ROOT = tempfile.TemporaryDirectory(prefix="astrbot_toolbox_v21_test_")
+os.environ["ASTRBOT_ROOT"] = _TMP_ROOT.name
+os.environ.setdefault("TOOLBOX_DATA_DIR", os.path.join(_TMP_ROOT.name, "plugin_data"))
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN_DIR))
 
@@ -235,8 +238,13 @@ def _iso(delta_minutes: float = 0.0, delta_days: float = 0.0) -> str:
 class TestJournalAwareStats(unittest.TestCase):
     """P0-3 / P0-4：只统计真实消息，且任何 SQLite 异常都安全降级。"""
 
+    def _tmp_dir(self, prefix: str) -> str:
+        holder = tempfile.TemporaryDirectory(prefix=prefix)
+        self.addCleanup(holder.cleanup)
+        return holder.name
+
     def _build(self, with_type: bool = True) -> str:
-        tmp = tempfile.mkdtemp(prefix="toolbox_v21_db_")
+        tmp = self._tmp_dir("toolbox_v21_db_")
         db_path = Path(tmp) / "data_v4.db"
         conn = sqlite3.connect(str(db_path))
         _create_conv_table(conn)
@@ -297,7 +305,7 @@ class TestJournalAwareStats(unittest.TestCase):
         self.assertEqual(stats.total_bytes, 9)
 
     def test_missing_column_returns_none_without_raising(self):
-        tmp = tempfile.mkdtemp(prefix="toolbox_v21_db_")
+        tmp = self._tmp_dir("toolbox_v21_db_")
         db_path = Path(tmp) / "broken.db"
         conn = sqlite3.connect(str(db_path))
         conn.execute(
@@ -312,7 +320,7 @@ class TestJournalAwareStats(unittest.TestCase):
         )
 
     def test_missing_events_table_returns_none_without_raising(self):
-        tmp = tempfile.mkdtemp(prefix="toolbox_v21_db_")
+        tmp = self._tmp_dir("toolbox_v21_db_")
         db_path = Path(tmp) / "no_events.db"
         conn = sqlite3.connect(str(db_path))
         _create_conv_table(conn)
@@ -356,8 +364,13 @@ class TestJournalAwareStats(unittest.TestCase):
 class TestPanelWindowAlignment(unittest.TestCase):
     """P0-5：面板当前窗口与框架真实选中项一致，并排除子代理会话。"""
 
+    def _tmp_dir(self, prefix: str) -> str:
+        holder = tempfile.TemporaryDirectory(prefix=prefix)
+        self.addCleanup(holder.cleanup)
+        return holder.name
+
     def _build(self, with_preferences: bool = True) -> str:
-        tmp = tempfile.mkdtemp(prefix="toolbox_v21_panel_")
+        tmp = self._tmp_dir("toolbox_v21_panel_")
         db_path = Path(tmp) / "data_v4.db"
         conn = sqlite3.connect(str(db_path))
         _create_conv_table(conn)
@@ -423,7 +436,7 @@ class TestPanelWindowAlignment(unittest.TestCase):
         self.assertEqual(rows["u:1"].total_bytes, 3)
 
     def test_broken_db_returns_empty_list(self):
-        tmp = tempfile.mkdtemp(prefix="toolbox_v21_panel_")
+        tmp = self._tmp_dir("toolbox_v21_panel_")
         db_path = Path(tmp) / "broken.db"
         conn = sqlite3.connect(str(db_path))
         conn.execute("CREATE TABLE unrelated (id INTEGER)")
@@ -592,6 +605,10 @@ class TestPluginLevelFixes(unittest.TestCase):
                     mcp_server_runtime_view={},
                 )
 
+        # 每个用例使用独立的插件数据目录，避免换窗历史 / 账单跨用例串扰
+        holder = tempfile.TemporaryDirectory(prefix="toolbox_v21_plugin_")
+        self.addCleanup(holder.cleanup)
+        os.environ["TOOLBOX_DATA_DIR"] = holder.name
         schema = json.loads((PLUGIN_DIR / "_conf_schema.json").read_text(encoding="utf-8"))
         config_obj = _FakeConfig(
             {

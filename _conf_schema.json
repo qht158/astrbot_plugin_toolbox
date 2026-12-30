@@ -6,6 +6,16 @@
     "type": "bool",
     "default": true
   },
+  "dry_run": {
+    "description": "试运行模式（仅统计不隐藏）",
+    "obvious_hint": true,
+    "hint": "开启后仍会完成规则分流、省 Token 估算、日志与面板统计，但不会修改本轮工具集、不隐藏任何工具、也不注入抽屉提示词。适合在几十个插件的机器上先排雷，确认无误后再关闭。",
+    "type": "bool",
+    "default": false,
+    "condition": {
+      "enabled": true
+    }
+  },
   "scope_mode": {
     "description": "生效会话范围",
     "hint": "选择哪些会话启用按需工具箱收纳。",
@@ -23,7 +33,7 @@
   },
   "whitelist_umos": {
     "description": "白名单 UMO 列表",
-    "hint": "支持逗号、顿号、分号或换行分隔，例如：aiocqhttp:FriendMessage:123456,aiocqhttp:GroupMessage:789012。",
+    "hint": "支持逗号、顿号、分号或换行分隔，例如：aiocqhttp:FriendMessage:<账号>,aiocqhttp:GroupMessage:<群号>。",
     "type": "text",
     "default": "",
     "condition": {
@@ -57,7 +67,7 @@
   },
   "min_tools_to_activate": {
     "description": "触发收纳的最少工具数",
-    "hint": "当前请求工具总数不超过此值时不收纳，避免影响轻量场景（默认 30）。",
+    "hint": "工具总数低于或等于此值时不启用收纳，避免影响轻量场景（默认 30）；设为 0 表示只要有工具就启用收纳。",
     "type": "int",
     "default": 30,
     "slider": {
@@ -141,6 +151,74 @@
     "hint": "在控制台输出每次工具收纳/抽屉调用的简明统计，便于调试与观测。",
     "type": "bool",
     "default": true,
+    "collapsed": true,
+    "condition": {
+      "enabled": true
+    }
+  },
+  "auto_pin_hot_tools": {
+    "description": "抽屉热度自适应（自动置顶）",
+    "hint": "开启后，某隐藏工具在统计窗口内被 toolbox_call 调用达到阈值时，自动为该会话临时置顶；长期不用的工具继续留在抽屉。默认关闭，升级后零行为变化。",
+    "type": "bool",
+    "default": false,
+    "collapsed": true,
+    "condition": {
+      "enabled": true
+    }
+  },
+  "auto_pin_threshold": {
+    "description": "自动置顶触发阈值（窗口内调用次数）",
+    "hint": "隐藏工具在统计窗口内被 toolbox_call 调用达到该次数即自动置顶（默认 3）。",
+    "type": "int",
+    "default": 3,
+    "slider": {
+      "min": 1,
+      "max": 50,
+      "step": 1
+    },
+    "collapsed": true,
+    "condition": {
+      "enabled": true,
+      "auto_pin_hot_tools": true
+    }
+  },
+  "auto_pin_window_days": {
+    "description": "热度统计窗口（天）",
+    "hint": "只统计最近 N 天内的检索命中与调用次数，窗口外的记录自动清理（默认 7）。",
+    "type": "int",
+    "default": 7,
+    "slider": {
+      "min": 1,
+      "max": 90,
+      "step": 1
+    },
+    "collapsed": true,
+    "condition": {
+      "enabled": true,
+      "auto_pin_hot_tools": true
+    }
+  },
+  "auto_pin_ttl_minutes": {
+    "description": "自动置顶保留时长（分钟）",
+    "hint": "自动置顶的临时有效期，到期后工具重新回到抽屉（默认 120；0 表示不过期）。",
+    "type": "int",
+    "default": 120,
+    "slider": {
+      "min": 0,
+      "max": 1440,
+      "step": 10
+    },
+    "collapsed": true,
+    "condition": {
+      "enabled": true,
+      "auto_pin_hot_tools": true
+    }
+  },
+  "panel_admin_users": {
+    "description": "面板写操作管理员白名单（可选）",
+    "hint": "留空表示不做细分校验，完全沿用 dashboard 登录态（不会误杀合法用户）。填写后，仅当请求明确携带非管理员角色/用户标识且不在白名单内时，面板写操作才返回 403。",
+    "type": "text",
+    "default": "",
     "collapsed": true,
     "condition": {
       "enabled": true
@@ -320,6 +398,42 @@
         "collapsed": true,
         "condition": {
           "enabled": true
+        }
+      },
+      "summary_enabled": {
+        "description": "换窗摘要继承",
+        "hint": "开启后，换窗前先对将被裁掉的早期对话生成一段简短背景摘要，并以清晰的上下文消息注入新窗口开头；超时或任何失败都安全跳过摘要、绝不阻断换窗。默认关闭。",
+        "type": "bool",
+        "default": false,
+        "condition": {
+          "enabled": true
+        }
+      },
+      "summary_provider_id": {
+        "description": "摘要模型 ID（可选）",
+        "hint": "留空则优先使用当前会话的对话模型；填写后使用指定模型（建议用便宜的小模型）。",
+        "type": "string",
+        "default": "",
+        "collapsed": true,
+        "condition": {
+          "enabled": true,
+          "summary_enabled": true
+        }
+      },
+      "summary_max_chars": {
+        "description": "摘要最大字数",
+        "hint": "生成摘要的字数上限，超出会截断（默认 300）。",
+        "type": "int",
+        "default": 300,
+        "slider": {
+          "min": 50,
+          "max": 2000,
+          "step": 50
+        },
+        "collapsed": true,
+        "condition": {
+          "enabled": true,
+          "summary_enabled": true
         }
       }
     }

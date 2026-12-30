@@ -57,11 +57,21 @@ try:
         ConversationStats,
         evaluate_rollover,
         extract_clean_recent_turns,
+        extract_dropped_history_text,
         list_recent_conversations_sync,
         query_conversation_stats_sync,
         resolve_db_path,
         resolve_window_config,
         should_handle_window_session,
+    )
+    from .heat import HeatTracker
+    from .ledger import SavingsLedger
+    from .storage import (
+        DEFAULT_SESSION_CACHE_LIMIT,
+        BoundedLRUDict,
+        RolloverHistory,
+        resolve_plugin_data_dir,
+        sanitize_error_text,
     )
 except ImportError:  # pragma: no cover - 兼容顶层模块加载
     from core import (  # type: ignore[no-redef]
@@ -97,15 +107,50 @@ except ImportError:  # pragma: no cover - 兼容顶层模块加载
         ConversationStats,
         evaluate_rollover,
         extract_clean_recent_turns,
+        extract_dropped_history_text,
         list_recent_conversations_sync,
         query_conversation_stats_sync,
         resolve_db_path,
         resolve_window_config,
         should_handle_window_session,
     )
+    from heat import HeatTracker  # type: ignore[no-redef]
+    from ledger import SavingsLedger  # type: ignore[no-redef]
+    from storage import (  # type: ignore[no-redef]
+        DEFAULT_SESSION_CACHE_LIMIT,
+        BoundedLRUDict,
+        RolloverHistory,
+        resolve_plugin_data_dir,
+        sanitize_error_text,
+    )
 
 
 PLUGIN_NAME = "astrbot_plugin_toolbox"
+PLUGIN_VERSION = "2.2.0"
+
+#: 换窗摘要注入新窗口时的上下文前缀（清晰标注来源，避免模型误当成用户请求）
+SUMMARY_CONTEXT_PREFIX = (
+    "【会话背景摘要｜由工具箱插件自动生成，仅作上下文参考，无需回复】\n"
+)
+#: 生成换窗摘要的硬超时（秒）；超时或任何异常都安全跳过摘要、不阻断换窗
+SUMMARY_TIMEOUT_SECONDS = 20.0
+#: 送入摘要模型的被丢弃历史文本上限
+SUMMARY_INPUT_MAX_CHARS = 4000
+
+#: 面板请求里视为「管理员」的角色标识
+ADMIN_ROLE_TOKENS = frozenset(
+    {
+        "admin",
+        "administrator",
+        "root",
+        "owner",
+        "superuser",
+        "super_admin",
+        "superadmin",
+        "管理员",
+        "超级管理员",
+    }
+)
 
 
 def _cfg_get(cfg: Any, key: str, default: Any = None) -> Any:
@@ -138,12 +183,79 @@ def _cfg_float(cfg: Any, key: str, default: float) -> float:
         return default
 
 
+def _to_int(value: Any, default: int, minimum: int | None = None) -> int:
+    """把面板传入的数值安全转为 int；非法值回退默认值并可夹紧下限。"""
+    try:
+        if isinstance(value, bool):
+            raise TypeError
+        result = int(value)
+    except (TypeError, ValueError):
+        result = int(default)
+    if minimum is not None:
+        result = max(int(minimum), result)
+    return result
+
+
 def _save_plugin_config(cfg: Any) -> bool:
     save = getattr(cfg, "save_config", None)
     if callable(save):
         save()
         return True
     return False
+
+
+def _extract_panel_identity(body: Any) -> dict[str, Any] | None:
+    """从面板请求体里提取显式的角色 / 用户标识；未携带任何标识时返回 None。"""
+    if not isinstance(body, dict):
+        return None
+    ident: dict[str, Any] = {}
+    for key in ("role", "user_role", "permission", "permissions"):
+        value = body.get(key)
+        if isinstance(value, str) and value.strip():
+            ident["role"] = value.strip()
+            break
+        if isinstance(value, (list, tuple)) and value:
+            ident["role"] = " ".join(str(item) for item in value)
+            break
+    if isinstance(body.get("is_admin"), bool):
+        ident["is_admin"] = bool(body["is_admin"])
+    for key in ("username", "user_name", "user", "account"):
+        value = body.get(key)
+        if isinstance(value, str) and value.strip():
+            ident["username"] = value.strip()
+            break
+    return ident or None
+
+
+def _extract_request_identity() -> dict[str, Any]:
+    """从宿主插件 Web 请求对象里读取框架注入的角色 / 用户标识（没有就返回空字典）。"""
+    ident: dict[str, Any] = {}
+    try:
+        from astrbot.api.web import request as web_request
+    except Exception:
+        return ident
+    for attr in ("username", "role", "is_admin"):
+        try:
+            value = getattr(web_request, attr, None)
+        except Exception:
+            continue
+        if attr == "is_admin":
+            if isinstance(value, bool):
+                ident["is_admin"] = value
+        elif isinstance(value, str) and value.strip():
+            ident[attr] = value.strip()
+    return ident
+
+
+def _http_403(message: str) -> Any:
+    """构造面板写接口的 403 响应；无 Web 框架时降级为带 ``code=403`` 的字典。"""
+    payload = {"status": "error", "code": 403, "message": message}
+    try:
+        from starlette.responses import JSONResponse
+
+        return JSONResponse(status_code=403, content=payload)
+    except Exception:  # pragma: no cover - 无 starlette 环境
+        return payload
 
 
 async def _read_web_request_json() -> dict[str, Any]:
@@ -232,7 +344,19 @@ class ToolboxSearchTool(FunctionTool):
             if result["matches"]
             else "可换用更宽泛的关键词，或不传 query/category 查看全部分类索引。"
         )
-        return _text_result(json.dumps(result, ensure_ascii=False))
+        payload = json.dumps(result, ensure_ascii=False)
+        on_search = getattr(self, "_on_search", None)
+        if callable(on_search):
+            try:
+                names = [
+                    str(item.get("name") or "")
+                    for item in (result.get("matches") or [])
+                    if isinstance(item, dict) and item.get("name")
+                ]
+                on_search(names, len(payload.encode("utf-8")))
+            except Exception as exc:  # pragma: no cover - 统计失败不影响检索
+                logger.debug("[Toolbox] 记录检索热度失败: %s", exc)
+        return _text_result(payload)
 
 
 class ToolboxCallTool(FunctionTool):
@@ -272,11 +396,22 @@ class ToolboxCallTool(FunctionTool):
                 parsed_args, getattr(target_tool, "parameters", None) or target_meta.parameters
             )
         except ValueError as exc:
-            return _text_result(f"工具 `{name}` 参数解析失败：{exc}")
+            # v2.2.0：只向大模型回错误类型 + 简短脱敏说明，完整异常仅进日志
+            logger.debug(
+                "[Toolbox] 工具 %s 参数解析失败: %s", name, exc, exc_info=True
+            )
+            detail = sanitize_error_text(exc) or "参数不是合法的 JSON 对象"
+            return _text_result(
+                f"工具 `{name}` 参数解析失败（{type(exc).__name__}）：{detail}。"
+                "请按 toolbox_search 返回的参数定义重新传入 arguments。"
+            )
 
         on_call = getattr(self, "_on_call", None)
         if callable(on_call):
-            on_call(name)
+            try:
+                on_call(name)
+            except Exception as exc:  # pragma: no cover - 统计失败不影响执行
+                logger.debug("[Toolbox] 记录调用统计失败: %s", exc)
 
         results: list[Any] = []
         try:
@@ -287,13 +422,20 @@ class ToolboxCallTool(FunctionTool):
                     if item is not None:
                         results.append(item)
         except Exception as exc:
+            # v2.2.0：异常文本不再原样回灌模型（可能带本机路径 / 凭据 / 长 token）
             logger.warning("[Toolbox] 执行抽屉工具 %s 异常: %s", name, exc, exc_info=True)
-            return _text_result(f"执行工具 `{name}` 时出错：{type(exc).__name__}: {exc}")
+            detail = sanitize_error_text(exc) or "目标工具内部异常"
+            return _text_result(
+                f"执行工具 `{name}` 时出错（{type(exc).__name__}）：{detail}。"
+                "完整异常已记录到插件日志，请检查参数后重试或改用其他工具。"
+            )
         return _merge_call_results(results)
 
 
 def _make_search_tool(
-    hidden_map: dict[str, ToolMeta], default_limit: int = 10
+    hidden_map: dict[str, ToolMeta],
+    default_limit: int = 10,
+    on_search: Any = None,
 ) -> ToolboxSearchTool:
     cat_samples = "、".join(
         spec["label"]
@@ -334,6 +476,7 @@ def _make_search_tool(
     )
     object.__setattr__(tool, "_hidden_map", hidden_map)
     object.__setattr__(tool, "_default_limit", default_limit)
+    object.__setattr__(tool, "_on_search", on_search)
     return tool
 
 
@@ -383,7 +526,7 @@ def _optional_filter_hook(attr_name: str):
     PLUGIN_NAME,
     "qht158",
     "按需工具箱与加速套件：自动扫描插件/MCP、可视化勾选常驻工具、Schema 元校验缓存与自动无感开新窗",
-    "2.1.0",
+    PLUGIN_VERSION,
 )
 class ToolboxPlugin(Star):
     """集按需工具瘦身、自动插件/MCP 发现、独立可视化面板与自动无感开新窗于一体。"""
@@ -392,18 +535,44 @@ class ToolboxPlugin(Star):
         super().__init__(context, config)
         self.config = config if config is not None else {}
         self.pin_store = SessionPinStore()
-        self.last_stats: dict[str, dict[str, Any]] = {}
-        self._last_hidden: dict[str, list[ToolMeta]] = {}
+        # v2.2.0：会话级容器全部改为有界 LRU，防止长期运行内存只增不减
+        self._session_cache_limit = DEFAULT_SESSION_CACHE_LIMIT
+        self.last_stats: dict[str, dict[str, Any]] = BoundedLRUDict(
+            self._session_cache_limit
+        )
+        self._last_hidden: dict[str, list[ToolMeta]] = BoundedLRUDict(
+            self._session_cache_limit
+        )
         self._observed_tools: dict[str, ToolMeta] = {}
         self._cached_sources: list[SourceRecord] = []
         self._cached_all_tools: list[ToolMeta] = []
         self._last_scan_time: str = ""
 
+        # 插件数据目录与持久化状态（读写异常全部安全降级，不阻塞启动）
+        self._data_dir = resolve_plugin_data_dir()
+        self.rollover_history = RolloverHistory(
+            self._data_dir / "rollover_history.jsonl"
+        )
+        self.rollover_history.load()
+        self.heat_tracker = HeatTracker(self._data_dir / "heat.json")
+        self.heat_tracker.load()
+        self.ledger = SavingsLedger(self._data_dir / "savings_ledger.jsonl")
+        self.ledger.load()
+        self._sync_heat_config()
+
         # 自动开新窗状态
-        self._window_locks: dict[str, asyncio.Lock] = {}
+        self._window_locks: dict[str, asyncio.Lock] = BoundedLRUDict(
+            self._session_cache_limit
+        )
         self._window_locks_guard = asyncio.Lock()
-        self.last_rollover: dict[str, dict[str, Any]] = {}
-        self.total_rollovers: int = 0
+        # 本进程内按真实 UMO 索引的最近一次换窗（跨重启记录由 rollover_history 提供）
+        self.last_rollover: dict[str, dict[str, Any]] = BoundedLRUDict(
+            self._session_cache_limit
+        )
+        # 运行时观测到的真实私聊/群聊判定（有界 LRU），供面板下发真实 is_private
+        self._observed_private: dict[str, bool] = BoundedLRUDict(
+            self._session_cache_limit
+        )
         # 只读窗口统计的短缓存：避免短时间内重复扫 payload
         self._stats_cache: dict[tuple[str, str], tuple[float, Any]] = {}
         self._stats_cache_ttl: float = 30.0
@@ -420,11 +589,64 @@ class ToolboxPlugin(Star):
         self._register_web_apis()
         self.refresh_discovered_sources()
 
+    @property
+    def total_rollovers(self) -> int:
+        """累计换窗次数（跨重启，由 rollover_history 持久化）。"""
+        return self.rollover_history.total
+
+    def _sync_heat_config(self) -> None:
+        """把配置里的热度参数同步给追踪器（窗口天数变化时自动清理过期记录）。"""
+        try:
+            self.heat_tracker.configure(
+                window_days=_cfg_int(self.config, "auto_pin_window_days", 7),
+                threshold=_cfg_int(self.config, "auto_pin_threshold", 3),
+                ttl_minutes=_cfg_int(self.config, "auto_pin_ttl_minutes", 120),
+            )
+        except Exception as exc:  # pragma: no cover - 配置异常不影响主流程
+            logger.debug("[Toolbox] 同步热度配置失败: %s", exc)
+
+    def _observe_chat_type(self, event: Any, umo: str) -> None:
+        """缓存运行时真实 ``event.is_private_chat()`` 结果，供面板下发。"""
+        if not umo:
+            return
+        try:
+            self._observed_private[umo] = bool(event.is_private_chat())
+        except Exception:
+            return
+
+    def _last_rollover_for(self, umo: str) -> dict[str, Any] | None:
+        record = self.last_rollover.get(umo)
+        if record:
+            return record
+        return self.rollover_history.last_for(umo)
+
     async def terminate(self) -> None:
-        """插件卸载或重载时还原 jsonschema.validate，避免残留。"""
+        """插件卸载或重载时还原 jsonschema.validate、落盘状态并清理内存容器。"""
         if self._validation_cache_enabled:
             uninstall_tool_schema_validation_cache()
             self._validation_cache_enabled = False
+        # v2.2.0：有界容器与持久化状态在卸载时彻底清理 / 落盘
+        for container in (
+            self._window_locks,
+            self.last_stats,
+            self._last_hidden,
+            self._observed_private,
+            self.last_rollover,
+            self._stats_cache,
+        ):
+            try:
+                container.clear()
+            except Exception:  # pragma: no cover - 清理失败不影响卸载
+                pass
+        self._windows_cache = None
+        for flusher in (
+            lambda: self.ledger.flush(force=True),
+            lambda: self.heat_tracker.save(force=True),
+        ):
+            try:
+                flusher()
+            except Exception as exc:  # pragma: no cover - 落盘失败不影响卸载
+                logger.debug("[Toolbox] 卸载时落盘失败: %s", exc)
 
     # ------------------------------------------------------------------
     # 本地插件与 MCP 自动扫描 & 动态配置 Schema 同步
@@ -540,8 +762,13 @@ class ToolboxPlugin(Star):
             return 0
         return max(1, int(max_events * 0.05))
 
-    async def _load_carried_turns(self, umo: str, cid: str) -> list[dict[str, str]]:
-        conv = await self.context.conversation_manager.get_conversation(umo, cid)
+    async def _load_history_messages(self, umo: str, cid: str) -> list[Any]:
+        """读取当前窗口的原始历史消息列表（任何异常都降级为空列表）。"""
+        try:
+            conv = await self.context.conversation_manager.get_conversation(umo, cid)
+        except Exception as exc:
+            logger.debug("[AutoNewWindow] 读取会话历史失败: %s", exc)
+            return []
         if conv is None:
             return []
         raw_history = getattr(conv, "history", None)
@@ -554,10 +781,89 @@ class ToolboxPlugin(Star):
             messages = raw_history
         else:
             messages = []
+        return messages if isinstance(messages, list) else []
+
+    async def _load_carried_turns(self, umo: str, cid: str) -> list[dict[str, str]]:
+        messages = await self._load_history_messages(umo, cid)
         wcfg = self._get_window_cfg()
         carry_turns = _cfg_int(wcfg, "carry_recent_turns", 4)
         max_chars = _cfg_int(wcfg, "max_chars_per_carried_msg", 1200)
         return extract_clean_recent_turns(messages, carry_turns, max_chars)
+
+    async def _resolve_summary_provider(
+        self, umo: str, wcfg: dict[str, Any]
+    ) -> Any | None:
+        """解析摘要模型：优先配置的 provider id，否则当前会话对话模型。"""
+        ctx = self.context
+        provider_id = str(wcfg.get("summary_provider_id") or "").strip()
+        if provider_id:
+            getter = getattr(ctx, "get_provider_by_id", None)
+            if callable(getter):
+                try:
+                    provider = getter(provider_id)
+                except Exception as exc:
+                    logger.debug("[AutoNewWindow] 读取摘要模型失败: %s", exc)
+                    provider = None
+                if provider is not None:
+                    return provider
+            logger.warning(
+                "[AutoNewWindow] 未找到配置的摘要模型，回退当前会话对话模型"
+            )
+        for attr in ("get_using_provider_async", "get_using_provider"):
+            getter = getattr(ctx, attr, None)
+            if not callable(getter):
+                continue
+            try:
+                provider = getter(umo)
+                if inspect.isawaitable(provider):
+                    provider = await provider
+            except Exception as exc:
+                logger.debug("[AutoNewWindow] 获取当前对话模型失败: %s", exc)
+                continue
+            if provider is not None:
+                return provider
+        return None
+
+    async def _build_rollover_summary(
+        self, umo: str, messages: list[Any], carried_count: int
+    ) -> str:
+        """为将被丢弃的早期历史生成简短背景摘要；任何失败都安全返回空串。"""
+        wcfg = self._get_window_cfg()
+        if not bool(wcfg.get("summary_enabled", False)):
+            return ""
+        max_chars = _cfg_int(wcfg, "summary_max_chars", 300)
+        if max_chars <= 0:
+            return ""
+        try:
+            dropped = extract_dropped_history_text(
+                messages, carried_count, SUMMARY_INPUT_MAX_CHARS
+            )
+            if not dropped.strip():
+                return ""
+            provider = await self._resolve_summary_provider(umo, wcfg)
+            if provider is None:
+                logger.info("[AutoNewWindow] 无可用摘要模型，已跳过本次摘要")
+                return ""
+            prompt = (
+                "请把以下较早的对话历史压缩成一段简洁的背景摘要，"
+                f"不超过 {max_chars} 字；只保留后续对话仍需要的事实、约定与结论，"
+                "不要寒暄、不要列表、不要编造未出现的信息。\n\n"
+                f"{dropped}"
+            )
+            response = await asyncio.wait_for(
+                provider.text_chat(prompt=prompt, contexts=[]),
+                timeout=SUMMARY_TIMEOUT_SECONDS,
+            )
+            text = str(getattr(response, "completion_text", "") or "").strip()
+            if not text:
+                return ""
+            return text[:max_chars]
+        except asyncio.TimeoutError:
+            logger.warning("[AutoNewWindow] 生成换窗摘要超时，已跳过摘要（不阻断换窗）")
+            return ""
+        except Exception as exc:
+            logger.warning("[AutoNewWindow] 生成换窗摘要失败，已跳过摘要: %s", exc)
+            return ""
 
     async def _do_rollover(
         self,
@@ -572,9 +878,15 @@ class ToolboxPlugin(Star):
         v2.1.0：若提取不到可携带的干净对话且未开启 ``allow_empty_rollover``，
         则放弃本次切窗并返回原窗口 id（调用方据此识别「已跳过」），
         避免静默创建一个空白窗口导致上下文全丢。
+
+        v2.2.0：开启 ``summary_enabled`` 时先对将被裁掉的早期历史生成背景摘要，
+        以一条带清晰前缀的上下文消息注入新窗口开头；摘要失败不阻断换窗。
         """
-        carried = await self._load_carried_turns(umo, cid)
+        messages = await self._load_history_messages(umo, cid)
         wcfg = self._get_window_cfg()
+        carry_turns = _cfg_int(wcfg, "carry_recent_turns", 4)
+        max_chars = _cfg_int(wcfg, "max_chars_per_carried_msg", 1200)
+        carried = extract_clean_recent_turns(messages, carry_turns, max_chars)
         if not carried and not bool(wcfg.get("allow_empty_rollover", False)):
             logger.warning(
                 "[AutoNewWindow] 会话 %s 未提取到可携带的干净对话，放弃本次切窗（原因=%s）",
@@ -582,10 +894,17 @@ class ToolboxPlugin(Star):
                 reason,
             )
             return cid, 0
+        summary_text = await self._build_rollover_summary(umo, messages, len(carried))
+        content: list[dict[str, str]] = list(carried)
+        if summary_text:
+            content = [
+                {"role": "user", "content": SUMMARY_CONTEXT_PREFIX + summary_text},
+                *content,
+            ]
         new_cid = await self.context.conversation_manager.new_conversation(
             umo,
             platform_id=platform_id,
-            content=carried or None,
+            content=content or None,
             persona_id=stats.persona_id,
         )
         record = {
@@ -596,12 +915,14 @@ class ToolboxPlugin(Star):
             "event_count": stats.event_count,
             "total_bytes": stats.total_bytes,
             "carried_messages": len(carried),
+            "summary_injected": bool(summary_text),
         }
         self.last_rollover[umo] = record
-        self.total_rollovers += 1
+        # v2.2.0：换窗记录落盘（UMO 脱敏），重启后仍可观测
+        self.rollover_history.record(umo, record)
         logger.info(
             "[AutoNewWindow] 会话 %s 已切换新窗口：%s -> %s，原因=%s，"
-            "原消息数=%d，原体积=%.2f MB，携带消息=%d 条",
+            "原消息数=%d，原体积=%.2f MB，携带消息=%d 条，摘要=%s",
             mask_umo(umo),
             cid[:8],
             new_cid[:8],
@@ -609,6 +930,7 @@ class ToolboxPlugin(Star):
             stats.event_count,
             stats.total_bytes / (1024 * 1024),
             len(carried),
+            "已注入" if summary_text else "未启用",
         )
         return new_cid, len(carried)
 
@@ -625,6 +947,7 @@ class ToolboxPlugin(Star):
             umo = getattr(event, "unified_msg_origin", "") or ""
             if not umo:
                 return
+            self._observe_chat_type(event, umo)
             is_priv = bool(event.is_private_chat())
             if not should_handle_window_session(
                 umo, is_priv, wcfg, self._build_config_view()
@@ -684,9 +1007,13 @@ class ToolboxPlugin(Star):
     async def slim_tools_on_request(
         self, event: AstrMessageEvent, req: Any
     ) -> None:
-        """精简本轮请求的工具集，并挂载 toolbox_search / toolbox_call。"""
+        """精简本轮请求的工具集，并挂载 toolbox_search / toolbox_call。
+
+        v2.2.0：支持试运行（dry_run，只统计不隐藏）、热度追踪与自动置顶、累计省 Token 账单。
+        """
         try:
             umo = getattr(event, "unified_msg_origin", "") or ""
+            self._observe_chat_type(event, umo)
             tool_set = getattr(req, "func_tool", None)
             if not isinstance(tool_set, ToolSet) or not tool_set.tools:
                 return
@@ -748,23 +1075,24 @@ class ToolboxPlugin(Star):
                 stat = self.last_stats.get(_umo)
                 if stat is not None:
                     stat["drawer_calls"] = int(stat.get("drawer_calls", 0)) + 1
+                self.ledger.record_call()
+                window_calls = self.heat_tracker.record_call(_umo, _name)
+                self._maybe_auto_pin(_umo, _name, window_calls)
 
+            def _record_search(
+                _names: list[str], _injected_bytes: int, _umo: str = umo
+            ) -> None:
+                self.ledger.record_search(_injected_bytes)
+                self.heat_tracker.record_search(_umo, _names)
+
+            dry_run = bool(_cfg_get(self.config, "dry_run", False))
             default_limit = _cfg_int(self.config, "max_search_results", 10)
-            search_tool = _make_search_tool(hidden_map, default_limit=default_limit)
+            search_tool = _make_search_tool(
+                hidden_map, default_limit=default_limit, on_search=_record_search
+            )
             call_tool = _make_call_tool(
                 tool_map, fallback_tool_map=visible_tool_map, on_call=_record_call
             )
-            req.func_tool = ToolSet(tools=[*visible_tools, search_tool, call_tool])
-
-            if _cfg_get(self.config, "inject_prompt_hint", True):
-                prompt = getattr(req, "system_prompt", "") or ""
-                if TOOLBOX_PROMPT_MARKER not in prompt:
-                    pinned_targets = [p["target"] for p in pins]
-                    note = build_toolbox_prompt_note(
-                        hidden_metas, pinned_targets=pinned_targets
-                    )
-                    if note:
-                        req.system_prompt = prompt.rstrip() + "\n\n" + note
 
             total_bytes = sum(m.bytes_size for m in metas)
             visible_bytes = sum(m.bytes_size for m in visible_metas) + sum(
@@ -783,10 +1111,43 @@ class ToolboxPlugin(Star):
                 "saved_bytes": saved_bytes,
                 "saved_tokens_est": saved_bytes // 3,
                 "full_mode": full_mode,
+                "dry_run": dry_run,
                 "drawer_calls": int(
                     (self.last_stats.get(umo) or {}).get("drawer_calls", 0)
                 ),
             }
+            self.ledger.record_turn(
+                original_bytes=total_bytes,
+                visible_bytes=visible_bytes,
+                saved_bytes=saved_bytes,
+                dry_run=dry_run,
+            )
+
+            if dry_run:
+                # 试运行：只统计与展示，绝不修改 req.func_tool、不隐藏工具、不注入抽屉提示词
+                logger.info(
+                    "[Toolbox] 试运行模式：会话 %s 预计可收纳 %d 个工具"
+                    "（schema %.1f KB → %.1f KB，约省 %d tokens），本轮未实际隐藏",
+                    mask_umo(umo),
+                    len(hidden_metas),
+                    total_bytes / 1024,
+                    visible_bytes / 1024,
+                    saved_bytes // 3,
+                )
+                return
+
+            req.func_tool = ToolSet(tools=[*visible_tools, search_tool, call_tool])
+
+            if _cfg_get(self.config, "inject_prompt_hint", True):
+                prompt = getattr(req, "system_prompt", "") or ""
+                if TOOLBOX_PROMPT_MARKER not in prompt:
+                    pinned_targets = [p["target"] for p in pins]
+                    note = build_toolbox_prompt_note(
+                        hidden_metas, pinned_targets=pinned_targets
+                    )
+                    if note:
+                        req.system_prompt = prompt.rstrip() + "\n\n" + note
+
             if _cfg_get(self.config, "log_details", True):
                 logger.info(
                     "[Toolbox] 会话 %s 工具瘦身：%d → 常驻 %d + 抽屉 %d，"
@@ -801,6 +1162,33 @@ class ToolboxPlugin(Star):
                 )
         except Exception as exc:
             logger.warning("[Toolbox] 精简工具集异常，保持原工具集: %s", exc, exc_info=True)
+
+    def _maybe_auto_pin(self, umo: str, tool_name: str, window_calls: int) -> None:
+        """抽屉热度自适应：窗口内调用达阈值时为该会话临时置顶该工具。"""
+        name = str(tool_name or "").strip()
+        if not name or not bool(_cfg_get(self.config, "auto_pin_hot_tools", False)):
+            return
+        try:
+            hidden_names = {m.name for m in (self._last_hidden.get(umo) or [])}
+            if name not in hidden_names:
+                return
+            if self.heat_tracker.is_auto_pinned(umo, name):
+                return
+            threshold = max(1, _cfg_int(self.config, "auto_pin_threshold", 3))
+            if int(window_calls) < threshold:
+                return
+            ttl = _cfg_int(self.config, "auto_pin_ttl_minutes", 120)
+            record = self.pin_store.pin(umo, name, ttl_minutes=ttl)
+            self.heat_tracker.mark_auto_pinned(umo, name, record.get("expires_at"))
+            logger.info(
+                "[Toolbox] 会话 %s 的抽屉工具 %s 窗口内调用 %d 次，已自动置顶（TTL=%s 分钟）",
+                mask_umo(umo),
+                name,
+                int(window_calls),
+                ttl,
+            )
+        except Exception as exc:  # pragma: no cover - 自动置顶失败不影响主流程
+            logger.debug("[Toolbox] 自动置顶失败: %s", exc)
 
     # ------------------------------------------------------------------
     # WebUI 独立可视化面板后端 API（方案 B）
@@ -958,9 +1346,17 @@ class ToolboxPlugin(Star):
                 elif "group" in msg_kind:
                     chat_type = "group"
             target_id = umo_parts[2].strip() if len(umo_parts) >= 3 and umo_parts[2].strip() else umo_text
-            is_private = chat_type == "private" or (
+            inferred_private = chat_type == "private" or (
                 not chat_type and "private" in umo_text.lower()
             )
+            # v2.2.0：优先下发运行时观测到的真实判定，未观测到才回退 UMO 字符串推断
+            observed_private = self._observed_private.get(umo_text)
+            if observed_private is None:
+                is_private = inferred_private
+                is_private_inferred = True
+            else:
+                is_private = bool(observed_private)
+                is_private_inferred = False
             in_scope = should_handle_window_session(
                 umo_text, is_private, wcfg, cfg_view
             )
@@ -985,13 +1381,19 @@ class ToolboxPlugin(Star):
                     "idle_minutes": round(st.idle_minutes, 1),
                     "should_rollover": should,
                     "status_reason": reason or "healthy",
-                    "last_rollover": self.last_rollover.get(st.umo),
+                    "is_private": is_private,
+                    "is_private_inferred": is_private_inferred,
+                    "last_rollover": self._last_rollover_for(st.umo),
                 }
             )
 
+        dry_run = bool(_cfg_get(self.config, "dry_run", False))
         return {
-            "version": "2.1.0",
+            "version": PLUGIN_VERSION,
             "last_scan_time": self._last_scan_time,
+            "dry_run": dry_run,
+            "savings_ledger": self.ledger.summary(),
+            "hot_tools": self.heat_tracker.top_tools(limit=10),
             "summary": {
                 "total_sources": len(serialized_sources),
                 "plugin_count": sum(1 for s in serialized_sources if s["origin_type"] == "plugin"),
@@ -1024,6 +1426,18 @@ class ToolboxPlugin(Star):
                 ),
                 "inject_prompt_hint": bool(_cfg_get(self.config, "inject_prompt_hint", True)),
                 "log_details": bool(_cfg_get(self.config, "log_details", True)),
+                "dry_run": dry_run,
+                "auto_pin_hot_tools": bool(
+                    _cfg_get(self.config, "auto_pin_hot_tools", False)
+                ),
+                "auto_pin_threshold": _cfg_int(self.config, "auto_pin_threshold", 3),
+                "auto_pin_window_days": _cfg_int(
+                    self.config, "auto_pin_window_days", 7
+                ),
+                "auto_pin_ttl_minutes": _cfg_int(
+                    self.config, "auto_pin_ttl_minutes", 120
+                ),
+                "panel_admin_users": str(_cfg_get(self.config, "panel_admin_users", "")),
             },
             "window_config": wcfg,
             "sources": serialized_sources,
@@ -1094,6 +1508,25 @@ class ToolboxPlugin(Star):
                 self.config["inject_prompt_hint"] = bool(tb["inject_prompt_hint"])
             if "log_details" in tb:
                 self.config["log_details"] = bool(tb["log_details"])
+            # v2.2.0 新增配置（默认关闭 / 默认值与 schema 一致，升级后零行为变化）
+            if "dry_run" in tb:
+                self.config["dry_run"] = bool(tb["dry_run"])
+            if "auto_pin_hot_tools" in tb:
+                self.config["auto_pin_hot_tools"] = bool(tb["auto_pin_hot_tools"])
+            if "auto_pin_threshold" in tb:
+                self.config["auto_pin_threshold"] = _to_int(
+                    tb["auto_pin_threshold"], 3, 1
+                )
+            if "auto_pin_window_days" in tb:
+                self.config["auto_pin_window_days"] = _to_int(
+                    tb["auto_pin_window_days"], 7, 1
+                )
+            if "auto_pin_ttl_minutes" in tb:
+                self.config["auto_pin_ttl_minutes"] = _to_int(
+                    tb["auto_pin_ttl_minutes"], 120, 0
+                )
+            if "panel_admin_users" in tb:
+                self.config["panel_admin_users"] = str(tb["panel_admin_users"] or "")
 
         win = payload.get("auto_new_window")
         if isinstance(win, dict):
@@ -1131,11 +1564,48 @@ class ToolboxPlugin(Star):
                 current["debug_log"] = bool(win["debug_log"])
             if "allow_empty_rollover" in win:
                 current["allow_empty_rollover"] = bool(win["allow_empty_rollover"])
+            # v2.2.0：换窗摘要继承
+            if "summary_enabled" in win:
+                current["summary_enabled"] = bool(win["summary_enabled"])
+            if "summary_provider_id" in win:
+                current["summary_provider_id"] = str(win["summary_provider_id"] or "")
+            if "summary_max_chars" in win:
+                current["summary_max_chars"] = _to_int(
+                    win["summary_max_chars"], 300, 0
+                )
             self.config["auto_new_window"] = current
 
         _save_plugin_config(self.config)
+        self._sync_heat_config()
         self._reset_session_view()
         return self.build_overview_payload(rescan=False)
+
+    def _panel_write_denied(self, body: Any) -> str | None:
+        """面板写接口统一权限校验；返回拒绝原因（None 表示放行）。
+
+        - 请求未携带任何显式角色 / 用户标识（宿主未注入细分角色字段）时直接放行，
+          保持与现有 dashboard 登录态兼容，不误杀合法用户；
+        - 显式声明为管理员时放行；
+        - 显式声明为非管理员时，仅在已配置管理员校验（``panel_admin_users``）时拒绝，
+          并由调用方返回 403。
+        """
+        ident = _extract_panel_identity(body) or {}
+        for key, value in _extract_request_identity().items():
+            ident.setdefault(key, value)
+        if not ident:
+            return None
+        if ident.get("is_admin") is True:
+            return None
+        role = str(ident.get("role") or "").strip().lower()
+        if role and role in ADMIN_ROLE_TOKENS:
+            return None
+        admins = parse_pattern_list(_cfg_get(self.config, "panel_admin_users", ""))
+        if not admins:
+            return None
+        username = str(ident.get("username") or "").strip()
+        if username and username in admins:
+            return None
+        return "当前账号无权执行面板写操作（需要管理员）"
 
     async def _list_live_windows(self) -> list[ConversationStats]:
         try:
@@ -1157,45 +1627,61 @@ class ToolboxPlugin(Star):
             logger.debug("[Toolbox] 读取活跃会话窗口列表失败: %s", exc)
             return []
 
+    @staticmethod
+    def _ok_envelope(data: dict[str, Any]) -> dict[str, Any]:
+        """统一的成功响应；v2.2.0 新增字段同时镜像到顶层，兼容前端两种取法。"""
+        envelope: dict[str, Any] = {"status": "ok", "data": data}
+        for key in ("dry_run", "savings_ledger", "hot_tools"):
+            if key in data:
+                envelope[key] = data[key]
+        return envelope
+
     async def _web_api_overview(self) -> dict[str, Any]:
         windows = await self._list_live_windows()
-        return {
-            "status": "ok",
-            "data": self.build_overview_payload(rescan=False, conversations=windows),
-        }
+        return self._ok_envelope(
+            self.build_overview_payload(rescan=False, conversations=windows)
+        )
 
     async def _web_api_rescan(self) -> dict[str, Any]:
         windows = await self._list_live_windows()
-        return {
-            "status": "ok",
-            "data": self.build_overview_payload(rescan=True, conversations=windows),
-        }
+        return self._ok_envelope(
+            self.build_overview_payload(rescan=True, conversations=windows)
+        )
 
-    async def _web_api_save_selection(self) -> dict[str, Any]:
+    async def _web_api_save_selection(self) -> Any:
         try:
             body = await _read_web_request_json()
+            denied = self._panel_write_denied(body)
+            if denied:
+                return _http_403(denied)
             data = self.apply_selection_update(body)
             data["windows"] = self.build_overview_payload(
                 conversations=await self._list_live_windows()
             )["windows"]
-            return {"status": "ok", "data": data}
+            return self._ok_envelope(data)
         except Exception as exc:
             return {"status": "error", "message": f"保存工具选择失败：{exc}"}
 
-    async def _web_api_save_settings(self) -> dict[str, Any]:
+    async def _web_api_save_settings(self) -> Any:
         try:
             body = await _read_web_request_json()
+            denied = self._panel_write_denied(body)
+            if denied:
+                return _http_403(denied)
             data = self.apply_settings_update(body)
             data["windows"] = self.build_overview_payload(
                 conversations=await self._list_live_windows()
             )["windows"]
-            return {"status": "ok", "data": data}
+            return self._ok_envelope(data)
         except Exception as exc:
             return {"status": "error", "message": f"保存配置失败：{exc}"}
 
-    async def _web_api_window_rollover(self) -> dict[str, Any]:
+    async def _web_api_window_rollover(self) -> Any:
         try:
             body = await _read_web_request_json()
+            denied = self._panel_write_denied(body)
+            if denied:
+                return _http_403(denied)
             umo = str(body.get("umo") or "").strip()
             if not umo:
                 return {"status": "error", "message": "缺少会话 UMO"}
@@ -1228,9 +1714,12 @@ class ToolboxPlugin(Star):
         except Exception as exc:
             return {"status": "error", "message": f"手动切窗失败：{exc}"}
 
-    async def _web_api_session_action(self) -> dict[str, Any]:
+    async def _web_api_session_action(self) -> Any:
         try:
             body = await _read_web_request_json()
+            denied = self._panel_write_denied(body)
+            if denied:
+                return _http_403(denied)
             umo = str(body.get("umo") or "").strip()
             action = str(body.get("action") or "").strip()
             if not umo:
@@ -1245,10 +1734,9 @@ class ToolboxPlugin(Star):
                 return {"status": "error", "message": f"不支持的操作：{action}"}
             self._reset_session_view(umo)
             windows = await self._list_live_windows()
-            return {
-                "status": "ok",
-                "data": self.build_overview_payload(conversations=windows),
-            }
+            return self._ok_envelope(
+                self.build_overview_payload(conversations=windows)
+            )
         except Exception as exc:
             return {"status": "error", "message": f"会话操作失败：{exc}"}
 
@@ -1277,8 +1765,15 @@ class ToolboxPlugin(Star):
             lines.append("⚡ 元校验加速：已关闭")
         wcfg = self._get_window_cfg()
         lines.append(
-            f"🪟 自动开新窗：{'已开启' if wcfg.get('enabled', True) else '已关闭'}（本次运行已切窗 {self.total_rollovers} 次）"
+            f"🪟 自动开新窗：{'已开启' if wcfg.get('enabled', True) else '已关闭'}（累计已切窗 {self.total_rollovers} 次）"
         )
+        if bool(_cfg_get(self.config, "dry_run", False)):
+            lines.append("🧪 试运行模式：仅统计不隐藏（面板与日志仍会显示预计收益）")
+        if bool(_cfg_get(self.config, "auto_pin_hot_tools", False)):
+            lines.append(
+                f"🔥 热度自动置顶：已开启（阈值 {_cfg_int(self.config, 'auto_pin_threshold', 3)} 次 / "
+                f"{_cfg_int(self.config, 'auto_pin_window_days', 7)} 天）"
+            )
         stat = self.last_stats.get(umo)
         if stat:
             lines.append(
@@ -1552,12 +2047,16 @@ class ToolboxPlugin(Star):
                 wcfg.get("hard_multiplier", 2.0),
             )
         )
-        last = self.last_rollover.get(umo)
+        last = self._last_rollover_for(umo)
         if last:
             lines.append(
-                f"上次切窗：{last['time']} | {last['old_cid'][:8]} → "
-                f"{last['new_cid'][:8]} | 原因：{last['reason']}"
+                f"上次切窗：{last['time']} | {str(last.get('old_cid', ''))[:8]} → "
+                f"{str(last.get('new_cid', ''))[:8]} | 原因：{last.get('reason', '')}"
             )
         else:
-            lines.append("上次切窗：本次运行暂无记录")
+            lines.append("上次切窗：暂无记录")
+        if bool(wcfg.get("summary_enabled", False)):
+            lines.append(
+                f"📝 换窗摘要继承：已开启（上限 {wcfg.get('summary_max_chars', 300)} 字）"
+            )
         yield event.plain_result("\n".join(lines))

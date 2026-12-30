@@ -14,8 +14,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-# 测试期间把 AstrBot 根目录指向临时目录，避免在插件仓库或真实数据目录生成配置。
-os.environ["ASTRBOT_ROOT"] = tempfile.mkdtemp(prefix="astrbot_toolbox_test_")
+# 测试期间把 AstrBot 根目录与插件数据目录指向自动清理的临时目录，
+# 避免在插件仓库或真实数据目录生成配置 / 状态文件。
+_TMP_ROOT = tempfile.TemporaryDirectory(prefix="astrbot_toolbox_test_")
+os.environ["ASTRBOT_ROOT"] = _TMP_ROOT.name
+os.environ.setdefault("TOOLBOX_DATA_DIR", os.path.join(_TMP_ROOT.name, "plugin_data"))
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN_DIR))
 
@@ -237,6 +240,11 @@ class TestPluginStateConsistency(unittest.TestCase):
                     get_registered_tools=lambda: list(registered),
                     mcp_server_runtime_view={},
                 )
+
+        # 每个用例使用独立的插件数据目录，避免换窗历史 / 账单跨用例串扰
+        holder = tempfile.TemporaryDirectory(prefix="toolbox_reg_plugin_")
+        self.addCleanup(holder.cleanup)
+        os.environ["TOOLBOX_DATA_DIR"] = holder.name
 
         schema = json.loads((PLUGIN_DIR / "_conf_schema.json").read_text(encoding="utf-8"))
         cfg = FakeConfig(

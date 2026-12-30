@@ -14,8 +14,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-# 测试期间把 AstrBot 根目录指向临时目录，避免在插件仓库或真实数据目录生成配置。
-os.environ["ASTRBOT_ROOT"] = tempfile.mkdtemp(prefix="astrbot_toolbox_test_")
+# 测试期间把 AstrBot 根目录与插件数据目录指向自动清理的临时目录，
+# 避免在插件仓库或真实数据目录生成配置 / 状态文件。
+_TMP_ROOT = tempfile.TemporaryDirectory(prefix="astrbot_toolbox_test_")
+os.environ["ASTRBOT_ROOT"] = _TMP_ROOT.name
+os.environ.setdefault("TOOLBOX_DATA_DIR", os.path.join(_TMP_ROOT.name, "plugin_data"))
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN_DIR))
 
@@ -292,7 +295,7 @@ class TestPluginIntegrationAndAssets(unittest.TestCase):
         self.assertIn("max_events", schema["auto_new_window"]["items"])
 
         meta_text = (PLUGIN_DIR / "metadata.yaml").read_text(encoding="utf-8")
-        self.assertIn("version: 2.1.0", meta_text)
+        self.assertIn("version: 2.2.0", meta_text)
         self.assertIn("author: qht158", meta_text)
         self.assertIn("name: dashboard", meta_text)
         self.assertIn("target: plugin_page", meta_text)
@@ -332,6 +335,10 @@ class TestPluginIntegrationAndAssets(unittest.TestCase):
                 return SimpleNamespace(get_registered_tools=lambda: [], mcp_server_runtime_view={})
 
         schema = json.loads((PLUGIN_DIR / "_conf_schema.json").read_text(encoding="utf-8"))
+        # 独立插件数据目录，避免持久化状态跨用例串扰
+        holder = tempfile.TemporaryDirectory(prefix="toolbox_v2_plugin_")
+        self.addCleanup(holder.cleanup)
+        os.environ["TOOLBOX_DATA_DIR"] = holder.name
         cfg = FakeConfig({"enabled": True, "skip_redundant_tool_validation": False}, schema=schema)
         plugin = plugin_main.ToolboxPlugin(FakeContext(), cfg)
 
